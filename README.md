@@ -54,6 +54,7 @@ Checks:
 npm run check-data
 npm run check-sync
 npm run check-food-search
+npm run check-onboarding
 ```
 
 ## Set up Supabase (cloud sync)
@@ -61,11 +62,12 @@ npm run check-food-search
 1. Create a free project at [supabase.com](https://supabase.com).
 2. In the dashboard open **SQL Editor**, paste `supabase/migrations/001_pepstep_sync.sql`, and run it. That creates tables plus row-level security so each user can only read/write their own rows.
 3. In the same SQL editor, paste `supabase/migrations/002_delete_account.sql` and run it. That adds `delete_own_account()`, which the signed-in user calls from **More → Delete account**. The function deletes that auth user and their PepStep rows. The app never receives the service role key. Until this script has been run, Delete account shows an error and leaves the account and on-device data in place.
-4. **Authentication → Providers → Email**: enable Email. Magic links are enough (no password UI in the app).
-5. **Authentication → URL configuration**
+4. In the same SQL editor, paste `supabase/migrations/003_onboarding.sql` and run it. That adds `profiles.onboarding` for optional starter answers (name, age range, training preferences, and lb/kg). Until it has been run, those answers stay on the device and the rest of sync still works.
+5. **Authentication → Providers → Email**: enable Email. Magic links are enough (no password UI in the app).
+6. **Authentication → URL configuration**
    - Site URL: your deployed origin (for example `https://your-app.vercel.app`)
    - Redirect URLs: that origin **and** `http://localhost:5173/**` for local Vite. For the iPhone and Android apps, also add `pepstep://auth/callback` (see below).
-6. **Settings → API**: copy **Project URL** and **anon public** key into `.env.local`:
+7. **Settings → API**: copy **Project URL** and **anon public** key into `.env.local`:
 
 ```bash
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co

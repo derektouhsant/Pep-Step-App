@@ -1,5 +1,6 @@
 import { FOOD_DATA_CREDIT } from '../data/foodSearch.js';
 import { isHealthConnect } from '../health/copy.js';
+import { setupSummary } from '../onboarding.js';
 import { esc } from '../utils.js';
 
 export function renderInstallTip({ compact = false } = {}) {
@@ -114,11 +115,21 @@ export function renderAccount(cloud, ui, privacyHref = '/privacy') {
   `;
 }
 
+function renderTrainingSetup(state) {
+  return `
+    <section class="card" data-training-setup>
+      <div class="tiny">Training setup</div>
+      <p class="disclaimer">${esc(setupSummary(state?.onboarding))}</p>
+      <button type="button" class="steel-btn" style="width:100%;margin-top:12px" data-act="edit-onboarding">Edit starter answers</button>
+    </section>
+  `;
+}
+
 function renderDeleteAccount() {
   return `
     <section class="card" data-delete-account>
       <div class="tiny">Delete account</div>
-      <p class="disclaimer">Permanently deletes your PepStep account and all synced diary and workout data. This cannot be undone.</p>
+      <p class="disclaimer">Permanently deletes your PepStep account and all synced diary, workout, and starter-answer data. This cannot be undone.</p>
       <button type="button" class="danger-btn" data-act="delete-account">Delete account</button>
     </section>
   `;
@@ -208,6 +219,7 @@ export function renderMore(state, ui, cloud, extras = {}) {
     </section>
 
     ${renderAccount(cloud, ui, href)}
+    ${renderTrainingSetup(state)}
     ${cloud.user ? renderDeleteAccount() : ''}
     ${renderHealthCard(extras.health)}
     ${native ? '' : renderInstallTip()}
