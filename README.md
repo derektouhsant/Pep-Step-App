@@ -99,7 +99,7 @@ npm run build:ios
 
 Then open `ios/App/App.xcodeproj` in Xcode (Swift Package Manager, not CocoaPods).
 
-Bundle id in this repo is `com.pepstep.app`. Change `appId` in `capacitor.config.json` and the bundle identifier in Xcode before the first App Store submit if you want a different id.
+Bundle id in this repo is `com.pepstep.app`. Marketing version is `1.1` and the build number (`CURRENT_PROJECT_VERSION`) is `2`. Change `appId` in `capacitor.config.json` and the bundle identifier in Xcode before the first App Store submit if you want a different id.
 
 Magic-link sign-in inside the app returns through the custom URL scheme `pepstep://auth/callback`. In Supabase, **Authentication → URL Configuration → Redirect URLs**, add:
 
@@ -112,7 +112,7 @@ Apple Health is iOS-only and read-only. Imported workouts and steps stay on the 
 
 ## Android app (Android Studio)
 
-The `android/` project is a Capacitor 8 shell around the same Vite build. Application id `com.pepstep.app`, versionCode `1`, versionName `1.0`. `minSdk` is 26 (Health Connect’s floor, Android 8.0). `compileSdk` and `targetSdk` are 36, which is what Google Play requires for new apps and updates as of August 31, 2026.
+The `android/` project is a Capacitor 8 shell around the same Vite build. Application id `com.pepstep.app`, versionCode `2`, versionName `1.1`. `minSdk` is 26 (Health Connect’s floor, Android 8.0). `compileSdk` and `targetSdk` are 36, which is what Google Play requires for new apps and updates as of August 31, 2026.
 
 ```bash
 npm install
