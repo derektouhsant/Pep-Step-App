@@ -49,7 +49,7 @@ import {
 } from './cloud/sync.js';
 import { clearHealthDeviceCache, connectHealth, disconnectHealth, getHealthSnapshot, initHealth } from './health/health.js';
 import { App } from '@capacitor/app';
-import { applySafeTop, isNativeAndroid, isNativeApp, initNativeShell } from './native/platform.js';
+import { applySafeTop, isNativeAndroid, isNativeApp, initNativeShell, lockNativeViewport } from './native/platform.js';
 import {
   exerciseFormReturnsToLogger,
   workoutBackStep,
@@ -1958,6 +1958,7 @@ function listenForHardwareBack() {
 }
 
 export function init() {
+  lockNativeViewport();
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);

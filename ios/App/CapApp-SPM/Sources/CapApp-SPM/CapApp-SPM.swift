@@ -27,5 +27,25 @@ public enum CapacitorPluginRegistration {
 public class PepStepBridgeViewController: CAPBridgeViewController {
     public override func capacitorDidLoad() {
         bridge?.registerPluginInstance(HealthPlugin())
+        lockWebViewToVerticalScroll()
+    }
+
+    public override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        lockWebViewToVerticalScroll()
+    }
+
+    private func lockWebViewToVerticalScroll() {
+        guard let scrollView = webView?.scrollView else { return }
+        if scrollView.bounces { scrollView.bounces = false }
+        if scrollView.alwaysBounceHorizontal { scrollView.alwaysBounceHorizontal = false }
+        if scrollView.showsHorizontalScrollIndicator { scrollView.showsHorizontalScrollIndicator = false }
+        if !scrollView.isDirectionalLockEnabled { scrollView.isDirectionalLockEnabled = true }
+        if scrollView.bouncesZoom { scrollView.bouncesZoom = false }
+        if scrollView.minimumZoomScale != 1 { scrollView.minimumZoomScale = 1 }
+        if scrollView.maximumZoomScale != 1 { scrollView.maximumZoomScale = 1 }
+        if scrollView.pinchGestureRecognizer?.isEnabled != false {
+            scrollView.pinchGestureRecognizer?.isEnabled = false
+        }
     }
 }

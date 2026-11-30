@@ -17,6 +17,15 @@ export function isNativeHealth() {
   return isNativeIos() || isNativeAndroid();
 }
 
+export function lockNativeViewport() {
+  if (!isNativeApp()) return;
+  const meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) return;
+  const content = meta.getAttribute('content') || '';
+  if (/\bmaximum-scale\s*=/.test(content)) return;
+  meta.setAttribute('content', `${content.trim()}, maximum-scale=1`);
+}
+
 export function standaloneIos() {
   if (typeof navigator === 'undefined' || isNativeApp()) return false;
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
@@ -56,6 +65,7 @@ export function applySafeTop() {
 }
 
 export async function initNativeShell() {
+  lockNativeViewport();
   if (!isNativeApp()) return;
   try {
     const { StatusBar, Style } = await import('@capacitor/status-bar');

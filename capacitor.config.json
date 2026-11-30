@@ -5,7 +5,9 @@
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#0A2540",
-    "scheme": "capacitor"
+    "scheme": "capacitor",
+    "scrollEnabled": true,
+    "zoomEnabled": false
   },
   "android": {
     "backgroundColor": "#0A2540"
