@@ -1,4 +1,6 @@
 import { FOODS } from './data/foods.js';
+import { foodWithPortion, loggedFoodName, mergeFoodResults } from './data/foodSearch.js';
+import { isCloudConfigured, lookupCatalogBarcode, searchCatalog } from './cloud/foodCatalog.js';
 import { EXERCISES, BODY_PARTS, exercisesByPart } from './data/exercises.js';
 import {
   CUSTOM_EXERCISE_LOCAL_NOTE,
@@ -111,6 +113,56 @@ function allFoods() {
   return [...normalizeCustomFoodList(state.customFoods), ...FOODS];
 }
 
+let foodSearchTimer = 0;
+let foodSearchSeq = 0;
+let barcodeTimer = 0;
+let barcodeSeq = 0;
+
+function scheduleCatalogSearch() {
+  window.clearTimeout(foodSearchTimer);
+  const sheet = ui.sheet;
+  if (!sheet || sheet.type !== 'food') return;
+  const query = sheet.query || '';
+  if (query.trim().length < 2 || !isCloudConfigured()) {
+    sheet.remote = [];
+    sheet.remoteStatus = isCloudConfigured() ? 'idle' : 'offline';
+    return;
+  }
+  sheet.remoteStatus = 'loading';
+  const seq = ++foodSearchSeq;
+  foodSearchTimer = window.setTimeout(async () => {
+    const result = await searchCatalog(query);
+    if (seq !== foodSearchSeq) return;
+    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food || ui.sheet.draft) return;
+    if ((ui.sheet.query || '') !== query) return;
+    ui.sheet.remote = result.foods;
+    ui.sheet.remoteStatus = result.status;
+    render();
+  }, 280);
+}
+
+function scheduleBarcodeLookup() {
+  window.clearTimeout(barcodeTimer);
+  const sheet = ui.sheet;
+  if (!sheet || sheet.type !== 'food') return;
+  const digits = String(sheet.barcode || '').replace(/\D/g, '');
+  if (digits.length < 8 || !isCloudConfigured()) {
+    sheet.barcodeHit = null;
+    sheet.barcodeStatus = '';
+    return;
+  }
+  sheet.barcodeStatus = 'loading';
+  const seq = ++barcodeSeq;
+  barcodeTimer = window.setTimeout(async () => {
+    const hit = await lookupCatalogBarcode(digits);
+    if (seq !== barcodeSeq) return;
+    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food || ui.sheet.draft) return;
+    ui.sheet.barcodeHit = hit;
+    ui.sheet.barcodeStatus = hit ? 'ready' : 'miss';
+    render();
+  }, 300);
+}
+
 function allExercises() {
   return [...normalizeCustomExerciseList(state.customExercises), ...EXERCISES];
 }
@@ -145,7 +197,19 @@ function renderSheet() {
 }
 
 function foodSheet(s) {
-  return renderFoodSheet({ mealLabel: labelMeal(s.meal), sheet: s, foods: allFoods() });
+  const merged = mergeFoodResults({
+    customFoods: normalizeCustomFoodList(state.customFoods),
+    bundled: FOODS,
+    remote: s.barcodeHit ? [s.barcodeHit, ...(s.remote || [])] : s.remote || [],
+    query: s.query || '',
+    remoteStatus: s.remoteStatus || (isCloudConfigured() ? 'idle' : 'offline'),
+  });
+  s.results = merged.foods;
+  return renderFoodSheet({
+    mealLabel: labelMeal(s.meal),
+    sheet: { ...s, prepared: true, catalog: true, catalogSource: merged.source },
+    foods: merged.foods,
+  });
 }
 
 function goalsSheet() {
@@ -1010,9 +1074,16 @@ function onClick(event) {
       render();
     },
     'pick-food'() {
-      const food = allFoods().find((f) => f.id === btn.dataset.id);
+      const food =
+        (ui.sheet.results || []).find((item) => item.id === btn.dataset.id) ||
+        allFoods().find((item) => item.id === btn.dataset.id);
       if (!food) return;
-      ui.sheet = { ...ui.sheet, food, servings: 1 };
+      ui.sheet = { ...ui.sheet, food: foodWithPortion(food, food.portionIndex || 0), servings: 1 };
+      render();
+    },
+    'pick-portion'() {
+      if (!ui.sheet?.food) return;
+      ui.sheet = { ...ui.sheet, food: foodWithPortion(ui.sheet.food, btn.dataset.index) };
       render();
     },
     'food-back'() {
@@ -1021,19 +1092,10 @@ function onClick(event) {
     },
     'confirm-food'() {
       const food = ui.sheet.food;
+      if (!food) return;
       const meal = ui.sheet.meal;
       const servings = Math.max(0.1, num(ui.sheet.servings, 1));
-      day().meals[meal].push({
-        id: uid(),
-        foodId: food.id,
-        name: food.name,
-        serving: food.serving,
-        calories: food.calories,
-        carbs: food.carbs,
-        protein: food.protein,
-        fat: food.fat,
-        servings,
-      });
+      logFood({ ...food, name: loggedFoodName(food) }, meal, servings);
       persist();
       ui.sheet = null;
       toast(`Added to ${labelMeal(meal)}`);
@@ -1523,12 +1585,25 @@ function onInput(event) {
   const act = el.dataset.act;
   if (act === 'food-query') {
     ui.sheet.query = el.value;
+    ui.sheet.remote = [];
+    ui.sheet.barcodeHit = null;
+    ui.sheet.barcodeStatus = '';
     rememberCaret(el);
+    scheduleCatalogSearch();
+    render();
+    return;
+  }
+  if (act === 'food-barcode') {
+    ui.sheet.barcode = el.value;
+    rememberCaret(el);
+    scheduleBarcodeLookup();
     render();
     return;
   }
   if (act === 'food-servings') {
     ui.sheet.servings = el.value;
+    rememberCaret(el);
+    render();
     return;
   }
   if (act === 'entry-servings') {

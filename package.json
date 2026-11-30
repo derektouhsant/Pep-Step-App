@@ -17,7 +17,8 @@
     "check-delete": "node scripts/check-delete-account.js",
     "check-health": "node scripts/check-health.js",
     "check-program": "node scripts/check-program.js",
-    "check-custom": "node scripts/check-custom.js"
+    "check-custom": "node scripts/check-custom.js",
+    "check-food-search": "node scripts/check-food-search.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",

@@ -1,3 +1,4 @@
+import { FOOD_DATA_CREDIT } from '../data/foodSearch.js';
 import { isHealthConnect } from '../health/copy.js';
 import { esc } from '../utils.js';
 
@@ -221,6 +222,15 @@ export function renderMore(state, ui, cloud, extras = {}) {
       <a class="link-out" href="https://pepstepguide.com" target="_blank" rel="noopener noreferrer">pepstepguide.com</a>
       <a class="link-out" href="${esc(href)}" data-act="open-privacy">Privacy policy</a>
       <a class="link-out" href="mailto:support@pepstepguide.com">support@pepstepguide.com</a>
+    </section>
+
+    <section class="card" data-food-credits>
+      <div class="tiny">Food data</div>
+      <p class="disclaimer" data-food-credit>${FOOD_DATA_CREDIT}</p>
+      <p class="disclaimer">USDA FoodData Central is a U.S. government work and is in the public domain. Open Food Facts is shared under the Open Database License. Those two lists are stored separately. Foods you add stay in your account.</p>
+      <a class="link-out" href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a>
+      <a class="link-out" href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
+      <a class="link-out" href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">Open Database License</a>
     </section>
 
     <section class="card">
