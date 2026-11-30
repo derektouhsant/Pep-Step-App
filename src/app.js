@@ -33,6 +33,7 @@ import {
 import { renderMore, renderInstallTip } from './views/more.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
+import { isGhostSheetDismiss } from './sheetTap.js';
 import {
   initCloud,
   getSyncInfo,
@@ -47,7 +48,13 @@ import {
   syncNow,
 } from './cloud/sync.js';
 import { clearHealthDeviceCache, connectHealth, disconnectHealth, getHealthSnapshot, initHealth } from './health/health.js';
-import { isNativeAndroid, isNativeApp, initNativeShell } from './native/platform.js';
+import { App } from '@capacitor/app';
+import { applySafeTop, isNativeAndroid, isNativeApp, initNativeShell } from './native/platform.js';
+import {
+  exerciseFormReturnsToLogger,
+  workoutBackStep,
+  workoutsTabResets,
+} from './views/workoutBack.js';
 
 let state = loadState();
 const ui = {
@@ -60,6 +67,7 @@ const ui = {
   toast: '',
   builder: { name: '', exercises: [], source: 'diy' },
   builderReturn: 'workout',
+  browseReturn: 'home',
   authEmail: '',
   screen: 'app',
   privacyFromApp: false,
@@ -133,7 +141,7 @@ function scheduleCatalogSearch() {
   foodSearchTimer = window.setTimeout(async () => {
     const result = await searchCatalog(query);
     if (seq !== foodSearchSeq) return;
-    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food || ui.sheet.draft) return;
+    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food) return;
     if ((ui.sheet.query || '') !== query) return;
     ui.sheet.remote = result.foods;
     ui.sheet.remoteStatus = result.status;
@@ -156,7 +164,7 @@ function scheduleBarcodeLookup() {
   barcodeTimer = window.setTimeout(async () => {
     const hit = await lookupCatalogBarcode(digits);
     if (seq !== barcodeSeq) return;
-    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food || ui.sheet.draft) return;
+    if (!ui.sheet || ui.sheet.type !== 'food' || ui.sheet.food) return;
     ui.sheet.barcodeHit = hit;
     ui.sheet.barcodeStatus = hit ? 'ready' : 'miss';
     render();
@@ -212,6 +220,10 @@ function foodSheet(s) {
   });
 }
 
+function goalField(id, label, value) {
+  return `<div class="field"><label for="${id}">${label}</label><input id="${id}" data-keep="${id}" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(value)}" /></div>`;
+}
+
 function goalsSheet() {
   const g = state.goals;
   return `
@@ -220,16 +232,16 @@ function goalsSheet() {
         <div class="grab"></div>
         <div class="row">
           <h3 style="margin:0;color:var(--navy)">Daily goals</h3>
-          <button class="text-btn" data-act="close-sheet">Close</button>
+          <button type="button" class="text-btn" data-act="close-sheet">Close</button>
         </div>
-        <div class="field"><label>Calories</label><input data-keep="g-cal" inputmode="numeric" value="${esc(g.calories)}" /></div>
+        ${goalField('g-cal', 'Calories', g.calories)}
         <div class="macro-inputs">
-          <div class="field"><label>Carbs (g)</label><input data-keep="g-c" inputmode="numeric" value="${esc(g.carbs)}" /></div>
-          <div class="field"><label>Protein (g)</label><input data-keep="g-p" inputmode="numeric" value="${esc(g.protein)}" /></div>
-          <div class="field"><label>Fat (g)</label><input data-keep="g-f" inputmode="numeric" value="${esc(g.fat)}" /></div>
-          <div class="field"><label>Water (cups)</label><input data-keep="g-w" inputmode="numeric" value="${esc(g.waterCups)}" /></div>
+          ${goalField('g-c', 'Carbs (g)', g.carbs)}
+          ${goalField('g-p', 'Protein (g)', g.protein)}
+          ${goalField('g-f', 'Fat (g)', g.fat)}
+          ${goalField('g-w', 'Water (cups)', g.waterCups)}
         </div>
-        <button class="primary-btn" data-act="save-goals">Save goals</button>
+        <button type="button" class="primary-btn" data-act="save-goals">Save goals</button>
       </div>
     </div>
   `;
@@ -243,7 +255,7 @@ function entrySheet(s) {
         <div class="grab"></div>
         <h3 style="margin:0 0 8px;color:var(--navy)">${esc(item.name)}</h3>
         <p class="muted">${esc(item.serving)}</p>
-        <div class="field"><label>Servings</label><input data-act="entry-servings" inputmode="decimal" value="${esc(item.servings)}" /></div>
+        <div class="field"><label for="entry-servings">Servings</label><input id="entry-servings" data-act="entry-servings" inputmode="decimal" autocomplete="off" value="${esc(item.servings)}" /></div>
         <button class="primary-btn" data-act="save-entry">Update</button>
         <button class="danger" style="width:100%;margin-top:12px" data-act="delete-entry">Remove from diary</button>
       </div>
@@ -463,6 +475,7 @@ function viewHtml() {
 
 function installBannerHtml() {
   if (ui.tab === 'more') return '';
+  if (ui.tab === 'workouts' && ui.workoutView !== 'home') return '';
   if (getSyncInfo().a2hsDismissed || isStandaloneApp()) return '';
   return renderInstallTip({ compact: true });
 }
@@ -486,6 +499,7 @@ export function render() {
   `;
   restoreFocus();
   mountWheels(root, commitTreadmillField);
+  syncHeaderOffset();
 }
 
 function restoreFocus() {
@@ -508,6 +522,12 @@ function restoreFocus() {
 function rememberCaret(target) {
   ui._keep = target.getAttribute('data-keep');
   ui._caret = target.selectionStart;
+}
+
+function syncHeaderOffset() {
+  const header = document.querySelector('.app-header');
+  if (!header) return;
+  document.documentElement.style.setProperty('--header-offset', `${header.offsetHeight}px`);
 }
 
 function ensureWorkout() {
@@ -769,18 +789,18 @@ function fieldValue(keep) {
 function captureOpenDraft() {
   const sheet = ui.sheet;
   if (!sheet) return;
-  if (sheet.type === 'food' && sheet.draft) {
+  if (sheet.type === 'food') {
     const name = fieldValue('c-name');
     if (name == null) return;
     sheet.draft = {
-      ...sheet.draft,
+      ...(sheet.draft || {}),
       name,
       serving: fieldValue('c-serving') ?? '',
       calories: fieldValue('c-cal') ?? '',
       carbs: fieldValue('c-c') ?? '',
       protein: fieldValue('c-p') ?? '',
       fat: fieldValue('c-f') ?? '',
-      quantity: fieldValue('c-qty') ?? sheet.draft.quantity ?? '',
+      quantity: fieldValue('c-qty') ?? sheet.draft?.quantity ?? '',
     };
   }
   if (sheet.type === 'custom-exercise') {
@@ -870,6 +890,12 @@ function openCustomExerciseSheet({ name = '', purpose = 'log', bodyPart, returnS
     day: returnSheet?.day,
     index: returnSheet?.index,
     returnSheet,
+    returnToLogger:
+      !returnSheet &&
+      purpose === 'log' &&
+      ui.workoutView === 'browse' &&
+      ui.browseReturn === 'logger' &&
+      Boolean(state.activeWorkout),
     confirmDelete: false,
     draft: {
       name: exercise?.name || name || '',
@@ -881,9 +907,64 @@ function openCustomExerciseSheet({ name = '', purpose = 'log', bodyPart, returnS
 }
 
 function closeCustomExerciseSheet() {
-  const back = ui.sheet?.returnSheet || null;
-  ui.sheet = back;
+  const sheet = ui.sheet;
+  if (exerciseFormReturnsToLogger(sheet, state.activeWorkout)) {
+    ui.sheet = null;
+    ui.tab = 'workouts';
+    ui.workoutView = 'logger';
+    ui.search = '';
+    render();
+    return;
+  }
+  ui.sheet = sheet?.returnSheet || null;
   render();
+}
+
+function applyWorkoutBack() {
+  const next = workoutBackStep({
+    workoutView: ui.workoutView,
+    browseReturn: ui.browseReturn,
+    builderReturn: ui.builderReturn,
+    hasActiveWorkout: Boolean(state.activeWorkout),
+  });
+  if (!next) return false;
+  ui.workoutView = next.workoutView;
+  ui.browseReturn = next.browseReturn || ui.browseReturn;
+  ui.builderReturn = next.builderReturn || ui.builderReturn;
+  ui.search = '';
+  render();
+  return true;
+}
+
+function dismissSheet() {
+  if (!ui.sheet || ui.sheet.busy) return;
+  if (ui.sheet.type === 'custom-exercise') {
+    closeCustomExerciseSheet();
+    return;
+  }
+  ui.sheet = null;
+  render();
+}
+
+function stepBack() {
+  if (ui.sheet?.busy) return true;
+  if (ui.screen === 'privacy') {
+    const fromApp = ui.privacyFromApp;
+    ui.screen = 'app';
+    ui.privacyFromApp = false;
+    if (!isNativeApp() && isPrivacyPath(window.location.pathname)) {
+      if (fromApp) history.back();
+      else history.pushState({ pepstep: 'app' }, '', '/');
+    }
+    render();
+    return true;
+  }
+  if (ui.sheet) {
+    dismissSheet();
+    return true;
+  }
+  if (ui.tab === 'workouts' && ui.workoutView !== 'home') return applyWorkoutBack();
+  return false;
 }
 
 function saveCustomExerciseFromSheet() {
@@ -962,15 +1043,30 @@ function closestAction(event) {
 }
 
 function onClick(event) {
+  if (swallowClick) {
+    swallowClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
+  const clickInsideSheet = Boolean(event.target.closest?.('[data-stop]'));
+  if (isGhostSheetDismiss(touchInsideSheet, clickInsideSheet)) {
+    const replay = pendingSheetControl;
+    clearSheetTouch();
+    if (replay?.isConnected) replay.click();
+    return;
+  }
+  clearSheetTouch();
   captureOpenDraft();
   const overlay = event.target.closest('.overlay');
   const stop = event.target.closest('[data-stop]');
   if (overlay && !stop) {
-    if (ui.sheet?.busy) return;
-    ui.sheet = null;
-    render();
+    dismissSheet();
     return;
   }
+
+  // A tap on a field must focus it. preventDefault on this click is what stops iOS from doing that.
+  if (event.target.closest?.('input, textarea, select')) return;
 
   const btn = closestAction(event);
   if (!btn) return;
@@ -981,8 +1077,14 @@ function onClick(event) {
 
   const actions = {
     tab() {
-      ui.tab = btn.dataset.tab;
-      if (ui.tab !== 'workouts') ui.workoutView = ui.workoutView === 'logger' && state.activeWorkout ? 'logger' : ui.workoutView;
+      const next = btn.dataset.tab;
+      if (next === 'workouts' && workoutsTabResets(ui)) {
+        ui.sheet = null;
+        ui.workoutView = 'home';
+        ui.search = '';
+        ui.browseReturn = 'home';
+      }
+      ui.tab = next;
       render();
     },
     'go-diary'() {
@@ -992,9 +1094,10 @@ function onClick(event) {
     },
     'go-workouts'() {
       ui.tab = 'workouts';
-      if (!(state.activeWorkout && ui.workoutView === 'logger')) {
-        ui.workoutView = 'home';
-      }
+      ui.sheet = null;
+      ui.workoutView = 'home';
+      ui.search = '';
+      ui.browseReturn = 'home';
       render();
     },
     'go-more'() {
@@ -1064,14 +1167,7 @@ function onClick(event) {
       render();
     },
     'close-privacy'() {
-      const fromApp = ui.privacyFromApp;
-      ui.screen = 'app';
-      ui.privacyFromApp = false;
-      if (!isNativeApp() && isPrivacyPath(window.location.pathname)) {
-        if (fromApp) history.back();
-        else history.pushState({ pepstep: 'app' }, '', '/');
-      }
-      render();
+      stepBack();
     },
     'pick-food'() {
       const food =
@@ -1128,6 +1224,7 @@ function onClick(event) {
         draft: {
           id: food.id,
           name: food.name,
+          nameTouched: true,
           serving: food.serving || '',
           calories: String(food.calories ?? 0),
           carbs: String(food.carbs ?? 0),
@@ -1191,16 +1288,7 @@ function onClick(event) {
       render();
     },
     'workout-home'() {
-      if (ui.builderReturn === 'from-builder') {
-        ui.workoutView = 'builder';
-        ui.builderReturn = 'workout';
-        ui.search = '';
-        render();
-        return;
-      }
-      ui.workoutView = 'home';
-      ui.search = '';
-      render();
+      applyWorkoutBack();
     },
     'start-workout'() {
       ensureWorkout();
@@ -1216,9 +1304,10 @@ function onClick(event) {
       render();
     },
     'open-browse'() {
+      ui.browseReturn = ui.workoutView === 'logger' ? 'logger' : 'home';
+      ui.builderReturn = 'workout';
       ui.workoutView = 'browse';
       ui.search = '';
-      ui.builderReturn = 'workout';
       render();
     },
     'open-plans'() {
@@ -1248,6 +1337,7 @@ function onClick(event) {
     },
     'builder-browse'() {
       ui.builderReturn = 'from-builder';
+      ui.browseReturn = 'home';
       ui.workoutView = 'browse';
       ui.search = '';
       render();
@@ -1584,6 +1674,10 @@ function onInput(event) {
 
   const act = el.dataset.act;
   if (act === 'food-query') {
+    captureOpenDraft();
+    if (ui.sheet?.draft && !ui.sheet.draft.nameTouched && !ui.sheet.draft.id) {
+      ui.sheet.draft.name = el.value;
+    }
     ui.sheet.query = el.value;
     ui.sheet.remote = [];
     ui.sheet.barcodeHit = null;
@@ -1598,6 +1692,10 @@ function onInput(event) {
     rememberCaret(el);
     scheduleBarcodeLookup();
     render();
+    return;
+  }
+  if (ui.sheet?.type === 'food' && el.dataset.keep === 'c-name') {
+    ui.sheet.draft = { ...(ui.sheet.draft || {}), name: el.value, nameTouched: true };
     return;
   }
   if (act === 'food-servings') {
@@ -1687,10 +1785,176 @@ function onSubmit(event) {
 }
 
 function onKey(event) {
-  if (event.key === 'Escape' && ui.sheet && !ui.sheet.busy) {
-    ui.sheet = null;
-    render();
+  if (event.key === 'Escape') dismissSheet();
+}
+
+function keyboardOverlap() {
+  const vv = window.visualViewport;
+  if (!vv) return 0;
+  return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+}
+
+function syncKeyboardInset() {
+  document.documentElement.style.setProperty('--keyboard-inset', `${keyboardOverlap()}px`);
+}
+
+function revealSheetField(el) {
+  const sheet = el.closest('.sheet');
+  if (!sheet) return;
+  const pad = 12;
+  const bounds = sheet.getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
+  if (rect.bottom > bounds.bottom - pad) sheet.scrollTop += rect.bottom - (bounds.bottom - pad);
+  else if (rect.top < bounds.top + pad) sheet.scrollTop -= bounds.top + pad - rect.top;
+}
+
+function onFocusIn(event) {
+  const el = event.target;
+  if (!(el instanceof HTMLElement) || !el.matches('input, textarea, select')) return;
+  if (!el.closest('.sheet')) return;
+  const y = window.scrollY;
+  const fix = () => {
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    syncKeyboardInset();
+    revealSheetField(el);
+  };
+  fix();
+  window.setTimeout(fix, 50);
+  window.setTimeout(fix, 320);
+}
+
+function sheetFieldFrom(node) {
+  if (!(node instanceof Element)) return null;
+  const label = node.closest('label');
+  const control =
+    node.closest('input, textarea, select') ||
+    label?.control ||
+    (label?.htmlFor ? document.getElementById(label.htmlFor) : null) ||
+    label?.querySelector('input, textarea, select');
+  if (!(control instanceof HTMLElement) || !control.closest('.sheet')) return null;
+  if (control.matches(':disabled') || control.readOnly) return null;
+  return control;
+}
+
+let sheetTouch = null;
+let touchInsideSheet = false;
+let pendingSheetControl = null;
+let sheetTouchTimer = 0;
+
+function clearSheetTouch() {
+  touchInsideSheet = false;
+  pendingSheetControl = null;
+  clearTimeout(sheetTouchTimer);
+}
+
+function armSheetTouch(inside, control) {
+  touchInsideSheet = inside;
+  pendingSheetControl = control || null;
+  clearTimeout(sheetTouchTimer);
+  sheetTouchTimer = setTimeout(clearSheetTouch, 800);
+}
+
+function sheetControlFrom(node) {
+  if (!(node instanceof Element)) return null;
+  const boundary = node.closest('[data-stop]');
+  let el = node;
+  while (el) {
+    if (el.dataset?.act && el.matches('button, a')) return el;
+    if (boundary && el === boundary) return null;
+    el = el.parentElement;
   }
+  return null;
+}
+
+function onSheetTouchStart(event) {
+  clearSheetTouch();
+  if (event.touches.length !== 1) {
+    sheetTouch = null;
+    return;
+  }
+  const touch = event.touches[0];
+  sheetTouch = { x: touch.clientX, y: touch.clientY };
+}
+
+function onSheetTouchEnd(event) {
+  const start = sheetTouch;
+  sheetTouch = null;
+  if (!start || event.changedTouches.length !== 1) return;
+  const touch = event.changedTouches[0];
+  if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12) return;
+
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement || null;
+  const inside = Boolean(target?.closest?.('[data-stop]'));
+  const field = sheetFieldFrom(event.target);
+  if (field) {
+    // Stop the delayed click from landing on the backdrop after the keyboard
+    // shifts the sheet, and focus the field in this gesture so iOS opens the keyboard.
+    event.preventDefault();
+    armSheetTouch(true, null);
+    if (document.activeElement !== field) {
+      try {
+        field.focus({ preventScroll: true });
+      } catch {
+        field.focus();
+      }
+    }
+    return;
+  }
+
+  if (inside) {
+    armSheetTouch(true, sheetControlFrom(target));
+    return;
+  }
+
+  const overlay = target?.closest?.('.overlay');
+  if (!overlay || ui.sheet?.busy) return;
+  // WebKit does not synthesize a click for the dimmed backdrop, so the click
+  // handler never sees the tap. preventDefault stops a later click from landing
+  // on whatever was underneath after the sheet closes.
+  event.preventDefault();
+  clearSheetTouch();
+  dismissSheet();
+}
+
+let edgeSwipe = null;
+let swallowClick = false;
+
+function onEdgePointerDown(event) {
+  if (event.pointerType === 'mouse' || event.isPrimary === false || event.clientX > 28) {
+    edgeSwipe = null;
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('[data-wheel], input, textarea, select')) {
+    edgeSwipe = null;
+    return;
+  }
+  edgeSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+}
+
+function onEdgePointerUp(event) {
+  if (!edgeSwipe || event.pointerId !== edgeSwipe.id) return;
+  const dx = event.clientX - edgeSwipe.x;
+  const dy = event.clientY - edgeSwipe.y;
+  edgeSwipe = null;
+  if (dx < 72 || Math.abs(dy) > 56) return;
+  swallowClick = true;
+  window.setTimeout(() => {
+    swallowClick = false;
+  }, 500);
+  stepBack();
+}
+
+function onEdgePointerCancel(event) {
+  if (edgeSwipe && event.pointerId === edgeSwipe.id) edgeSwipe = null;
+}
+
+function listenForHardwareBack() {
+  const pending = App.addListener('backButton', () => {
+    if (stepBack()) return;
+    Promise.resolve(App.exitApp()).catch(() => {});
+  });
+  if (pending && typeof pending.catch === 'function') pending.catch(() => {});
 }
 
 export function init() {
@@ -1698,7 +1962,22 @@ export function init() {
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('touchstart', onSheetTouchStart, { passive: true });
+  document.addEventListener('touchend', onSheetTouchEnd, { passive: false });
+  document.addEventListener('focusin', onFocusIn);
+  window.visualViewport?.addEventListener('resize', syncKeyboardInset);
+  window.visualViewport?.addEventListener('scroll', syncKeyboardInset);
+  window.addEventListener('resize', () => {
+    syncKeyboardInset();
+    applySafeTop();
+    syncHeaderOffset();
+  });
+  document.addEventListener('pointerdown', onEdgePointerDown);
+  document.addEventListener('pointerup', onEdgePointerUp);
+  document.addEventListener('pointercancel', onEdgePointerCancel);
   if (!isNativeApp() && isPrivacyPath(window.location.pathname)) ui.screen = 'privacy';
+  applySafeTop();
+  listenForHardwareBack();
   window.addEventListener('popstate', () => {
     ui.privacyFromApp = false;
     ui.screen = !isNativeApp() && isPrivacyPath(window.location.pathname) ? 'privacy' : 'app';
@@ -1707,6 +1986,7 @@ export function init() {
   });
   initNativeShell();
   render();
+  document.fonts?.ready?.then(() => syncHeaderOffset()).catch(() => {});
   initCloud({
     getState: () => state,
     setState(next) {

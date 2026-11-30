@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { isGhostSheetDismiss } from '../src/sheetTap.js';
+import { foodNameValue, renderFoodSheet } from '../src/views/customForm.js';
 import { dayTotals, renderDiary } from '../src/views/diary.js';
 import { mergeStates } from '../src/cloud/merge.js';
 import { cloudStateFromTables, getSyncInfo, pushStateToCloud } from '../src/cloud/sync.js';
@@ -18,9 +20,16 @@ import {
 } from '../src/customItems.js';
 import { buildProgramPlan, programDoc, swapProgramExercise } from '../src/program.js';
 import { clearLocalState, defaultState, loadState, saveState } from '../src/storage.js';
-import { renderExerciseSheet, renderFoodSheet } from '../src/views/customForm.js';
+import { renderExerciseSheet } from '../src/views/customForm.js';
 import { EXERCISES } from '../src/data/exercises.js';
 import { renderWorkouts } from '../src/views/workouts.js';
+import { safeTopPx } from '../src/native/safeTop.js';
+import {
+  exerciseFormReturnsToLogger,
+  workoutBackLabel,
+  workoutBackStep,
+  workoutsTabResets,
+} from '../src/views/workoutBack.js';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -135,9 +144,11 @@ const searching = renderFoodSheet({
   sheet: { type: 'food', meal: 'lunch', query: 'yard chili', servings: 1 },
   foods,
 });
-assert(searching.includes('Add “yard chili”'), 'a food search that misses offers the typed name');
-assert(searching.includes('No foods match.'), 'a missed food search says so');
-assert(searching.includes('data-act="start-custom-food"'), 'the add control is a button');
+assert(searching.includes('No matches. Log a custom food below.'), 'a missed food search points at the form below');
+assert(searching.includes('Custom food'), 'the custom food form stays in the search sheet');
+assert(searching.includes('id="c-name"'), 'the name field is in the sheet');
+assert(foodNameValue({ query: 'yard chili' }) === 'yard chili', 'the name starts as the search text');
+assert(searching.includes('value="yard chili"'), 'the name field is filled from the search');
 assertClean('food search', searching);
 
 const savedFood = renderFoodSheet({
@@ -147,14 +158,15 @@ const savedFood = renderFoodSheet({
 });
 assert(savedFood.includes('My item'), 'a saved food is marked My item');
 assert(savedFood.includes('data-act="edit-custom-food"'), 'a saved food can be edited');
-assert(savedFood.includes('Add “homemade”'), 'a partial food match still offers the exact typed name');
+assert(savedFood.includes('value="homemade"'), 'a partial search still fills the custom name');
 
 const exact = renderFoodSheet({
   mealLabel: 'Lunch',
   sheet: { type: 'food', meal: 'lunch', query: 'Oatmeal', servings: 1 },
   foods,
 });
-assert(!exact.includes('Add “Oatmeal”'), 'an exact food match does not offer a duplicate');
+assert(exact.includes('Oatmeal'), 'an exact match stays selectable');
+assert(foodNameValue({ query: 'Oatmeal', draft: { id: 'mine', name: 'My oats', nameTouched: true } }) === 'My oats', 'editing a saved food does not replace its name with the search');
 
 const draft = renderFoodSheet({
   mealLabel: 'Lunch',
@@ -194,6 +206,10 @@ assert(exerciseForm.includes('Name is enough to save'), 'the exercise form says 
 assert(exerciseForm.includes('Strength') && exerciseForm.includes('Cardio'), 'exercise type is strength or cardio');
 assert(exerciseForm.includes('Muscle group'), 'muscle group is optional');
 assert(exerciseForm.includes('Save &amp; add') || exerciseForm.includes('Save & add'), 'a new exercise is saved and selected');
+assert(exerciseForm.includes('class="back-link"'), 'the exercise form has a back control');
+assert(exerciseForm.includes('data-act="close-custom-exercise"'), 'form back closes the form');
+assert(exerciseForm.includes('>Back<'), 'form back says Back');
+assert(exerciseForm.indexOf('back-link') < exerciseForm.indexOf('Add exercise'), 'form back sits above the title');
 assertClean('exercise form', exerciseForm);
 
 const exerciseEdit = renderExerciseSheet({
@@ -223,6 +239,80 @@ assert(mine.includes('Yard work'), 'a saved exercise shows in its muscle group')
 assert(mine.includes('My item'), 'a saved exercise is marked My item');
 assert(mine.includes('data-act="edit-custom-exercise"'), 'a saved exercise can be edited from the list');
 assert(mine.includes('Add custom'), 'the exercise list offers add custom before a search');
+
+const draftWorkout = {
+  ...defaultState(),
+  activeWorkout: {
+    id: 'w1',
+    name: 'Workout',
+    startedAt: Date.UTC(2026, 10, 30, 15),
+    exercises: [
+      {
+        exerciseId: 'calf',
+        name: 'Bodyweight Calf Raise',
+        bodyPart: 'legs',
+        log: 'strength',
+        target: '2 x 8',
+        sets: [{ weight: '5', reps: '8', done: false }],
+      },
+    ],
+  },
+};
+const logger = renderWorkouts(draftWorkout, { workoutView: 'logger' }, []);
+assert(logger.includes('class="back-link"'), 'the logger has a back control');
+assert(logger.includes('>Workouts<'), 'logger back says Workouts');
+assert(logger.includes('M15 6l-6 6 6 6'), 'logger back includes a chevron');
+assert(logger.indexOf('back-link') < logger.indexOf('Bodyweight Calf Raise'), 'logger back is above the exercises');
+assert(workoutBackLabel({ workoutView: 'logger' }) === 'Workouts', 'the logger labels back as Workouts');
+
+const picker = renderWorkouts(
+  draftWorkout,
+  { workoutView: 'browse', browsePart: 'legs', search: '', browseReturn: 'logger', builderReturn: 'workout', builder: { exercises: [] } },
+  EXERCISES
+);
+assert(picker.includes('>Back<'), 'add-exercise back says Back');
+assert(picker.indexOf('back-link') < picker.indexOf('Exercises'), 'add-exercise back is at the top');
+const backToLogger = workoutBackStep({
+  workoutView: 'browse',
+  browseReturn: 'logger',
+  builderReturn: 'workout',
+  hasActiveWorkout: true,
+});
+assert(backToLogger.workoutView === 'logger', 'picker back returns to the logger');
+assert(!('activeWorkout' in backToLogger), 'picker back does not drop the draft');
+
+const leaveLogger = workoutBackStep({ workoutView: 'logger', hasActiveWorkout: true });
+assert(leaveLogger.workoutView === 'home', 'logger back returns to the workouts page');
+assert(!('activeWorkout' in leaveLogger), 'logger back keeps the in-progress workout');
+assert(
+  workoutBackStep({ workoutView: 'browse', browseReturn: 'logger', hasActiveWorkout: false }).workoutView === 'home',
+  'a picker with nothing to resume returns to workouts'
+);
+assert(
+  workoutBackStep({ workoutView: 'browse', builderReturn: 'from-builder', hasActiveWorkout: true }).workoutView === 'builder',
+  'plan builder back still returns to the builder'
+);
+
+const workoutsHome = renderWorkouts(draftWorkout, { workoutView: 'home' }, []);
+assert(workoutsHome.includes('Resume workout'), 'the workouts page can resume the draft');
+assert(workoutsHome.includes('In progress'), 'the draft stays visible on workouts');
+assert(workoutsTabResets({ workoutView: 'logger' }), 'the workouts tab leaves an open logger');
+assert(workoutsTabResets({ workoutView: 'browse', browseReturn: 'logger' }), 'the workouts tab leaves the add-exercise picker');
+assert(
+  workoutsTabResets({ workoutView: 'browse', sheet: { type: 'custom-exercise', returnToLogger: true } }),
+  'the workouts tab leaves the custom exercise form'
+);
+assert(!workoutsTabResets({ workoutView: 'home' }), 'the workouts home stays put');
+assert(!workoutsTabResets({ workoutView: 'plans' }), 'other workout screens keep their own back control');
+assert(
+  exerciseFormReturnsToLogger({ type: 'custom-exercise', returnToLogger: true }, { id: 'w1' }),
+  'the exercise form returns to the logger'
+);
+assert(!exerciseFormReturnsToLogger({ type: 'custom-exercise', returnToLogger: false }, { id: 'w1' }), 'other exercise forms do not jump to the logger');
+assert(safeTopPx({ measured: 47 }) === 47, 'a reported safe area is kept');
+assert(safeTopPx({ measured: 0, nativeIos: true }) === 59, 'iOS with no reported inset clears the status bar');
+assert(safeTopPx({ measured: 0, standaloneIos: true }) === 59, 'a standalone iPhone with no reported inset clears the status bar');
+assert(safeTopPx({ measured: 0 }) === 0, 'a normal browser does not add status-bar padding');
 
 const plan = buildProgramPlan({ startDate: '2026-11-01', goals: {} });
 const doc = programDoc(plan);
@@ -373,5 +463,9 @@ for (const phrase of [
   assert(sql.includes(phrase), `migration should include: ${phrase}`);
 }
 assert(!/service_role/i.test(sql), 'the migration does not mention a service role key');
+
+assert(isGhostSheetDismiss(true, false) === true, 'a tap that started in the sheet must not dismiss when the click hits the backdrop');
+assert(isGhostSheetDismiss(true, true) === false, 'a tap that stays on the sheet is handled');
+assert(isGhostSheetDismiss(false, false) === false, 'a backdrop tap still dismisses');
 
 console.log('custom item checks ok');

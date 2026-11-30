@@ -11,6 +11,7 @@
   --radius: 16px;
   --section-gap: 14px;
   --tab-h: calc(64px + env(safe-area-inset-bottom, 0px));
+  --keyboard-inset: 0px;
   --header-h: 56px;
   --font: 'Manrope', system-ui, sans-serif;
   --display: 'Fraunces', Georgia, serif;
@@ -62,7 +63,7 @@ img {
   top: 0;
   z-index: 20;
   min-height: var(--header-h);
-  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 10px
+  padding: calc(10px + var(--safe-top, env(safe-area-inset-top, 0px))) calc(16px + env(safe-area-inset-right, 0px)) 10px
     calc(16px + env(safe-area-inset-left, 0px));
   background: var(--navy);
   color: var(--white);
@@ -187,21 +188,27 @@ img {
   margin-top: var(--section-gap);
 }
 
-/* Page sections that are not all cards (the workouts tile grid, then History).
-   The gap is the same 14px rhythm as .card + .card on Home. */
+/* Workouts home only. Margins, like Home's cards, so the plan card, tiles,
+   and History stay apart even when a flex column gap does not. The tile grid
+   uses that same gap both ways, and the padding clears the tab bar plus the
+   home indicator. */
 .stack {
+  --stack-gap: 16px;
   display: flex;
   flex-direction: column;
-  gap: var(--section-gap);
+  padding-bottom: calc(var(--stack-gap) + env(safe-area-inset-bottom, 0px));
 }
 
 .stack > * {
   min-width: 0;
 }
 
-.stack > .card,
-.stack > .section-gap {
-  margin-top: 0;
+.stack > * + * {
+  margin-top: var(--stack-gap);
+}
+
+.stack > .grid-2 {
+  gap: var(--stack-gap);
 }
 
 .row {
@@ -1080,15 +1087,33 @@ img {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  cursor: pointer;
 }
 
 .sheet {
   width: min(560px, 100%);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(100dvh - var(--keyboard-inset) - var(--safe-top, env(safe-area-inset-top, 0px)) - 8px));
+  margin-bottom: var(--keyboard-inset);
   overflow: auto;
   background: var(--white);
   border-radius: 20px 20px 0 0;
-  padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 16px calc(20px + max(env(safe-area-inset-bottom, 0px) - var(--keyboard-inset), 0px));
+  touch-action: manipulation;
+  cursor: default;
+}
+
+.sheet input,
+.sheet textarea,
+.sheet select,
+.sheet button,
+.sheet label {
+  touch-action: manipulation;
+}
+
+.sheet input,
+.sheet textarea,
+.sheet select {
+  cursor: text;
 }
 
 .grab {
@@ -1188,6 +1213,11 @@ img {
   padding: 14px 18px;
   border: 0;
   border-radius: 999px;
+}
+
+.hero-card .grid-2 .steel-btn {
+  width: 100%;
+  text-align: center;
 }
 
 .hero-card .cta-btn {
@@ -1394,21 +1424,39 @@ img {
   color: var(--navy);
 }
 
-.back-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+.screen-back {
+  position: sticky;
+  top: var(--header-offset, 0px);
+  z-index: 15;
+  margin: -16px calc(-16px - env(safe-area-inset-right, 0px)) 12px calc(-16px - env(safe-area-inset-left, 0px));
+  padding: 0 calc(8px + env(safe-area-inset-right, 0px)) 0 calc(8px + env(safe-area-inset-left, 0px));
+  background: var(--pale);
 }
 
-.back-row button {
-  background: var(--white);
-  color: var(--navy);
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px 0 0;
   border: 0;
-  border-radius: 999px;
-  padding: 8px 12px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 17px;
   font-weight: 800;
-  box-shadow: var(--shadow);
+  line-height: 1;
+}
+
+.back-link svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.sheet .back-link {
+  margin: -4px 0 2px;
+  padding-left: 0;
 }
 
 @media (min-width: 560px) {

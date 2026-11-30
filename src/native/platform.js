@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { safeTopPx } from './safeTop.js';
 
 export function isNativeApp() {
   return Capacitor.isNativePlatform();
@@ -14,6 +15,44 @@ export function isNativeAndroid() {
 
 export function isNativeHealth() {
   return isNativeIos() || isNativeAndroid();
+}
+
+export function standaloneIos() {
+  if (typeof navigator === 'undefined' || isNativeApp()) return false;
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  if (!ios) return false;
+  const displayMode = typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches;
+  return navigator.standalone === true || displayMode;
+}
+
+function measureSafeAreaTop() {
+  const probe = document.createElement('div');
+  probe.style.boxSizing = 'content-box';
+  probe.style.position = 'fixed';
+  probe.style.left = '0';
+  probe.style.top = '0';
+  probe.style.width = '0';
+  probe.style.border = '0';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  probe.style.height = 'constant(safe-area-inset-top)';
+  probe.style.height = 'env(safe-area-inset-top)';
+  document.documentElement.appendChild(probe);
+  const top = probe.getBoundingClientRect().height;
+  probe.remove();
+  return top;
+}
+
+/** Pad the header when iOS draws the status bar over the web view and env() is 0. */
+export function applySafeTop() {
+  if (typeof document === 'undefined') return;
+  const top = safeTopPx({
+    measured: measureSafeAreaTop(),
+    nativeIos: isNativeIos(),
+    standaloneIos: standaloneIos(),
+  });
+  if (top > 0) document.documentElement.style.setProperty('--safe-top', `${top}px`);
+  else document.documentElement.style.removeProperty('--safe-top');
 }
 
 export async function initNativeShell() {

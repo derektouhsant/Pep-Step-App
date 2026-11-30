@@ -1,7 +1,7 @@
 {
   "name": "pepstep-app",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "PepStep — Home, Diary, Workouts, and More. Put a Pep in Your Step.",
   "scripts": {
