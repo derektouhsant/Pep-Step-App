@@ -31,6 +31,7 @@ import {
 import { renderMore, renderInstallTip } from './views/more.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
+import { isGhostSheetDismiss } from './sheetTap.js';
 import {
   initCloud,
   getSyncInfo,
@@ -709,18 +710,18 @@ function fieldValue(keep) {
 function captureOpenDraft() {
   const sheet = ui.sheet;
   if (!sheet) return;
-  if (sheet.type === 'food' && sheet.draft) {
+  if (sheet.type === 'food') {
     const name = fieldValue('c-name');
     if (name == null) return;
     sheet.draft = {
-      ...sheet.draft,
+      ...(sheet.draft || {}),
       name,
       serving: fieldValue('c-serving') ?? '',
       calories: fieldValue('c-cal') ?? '',
       carbs: fieldValue('c-c') ?? '',
       protein: fieldValue('c-p') ?? '',
       fat: fieldValue('c-f') ?? '',
-      quantity: fieldValue('c-qty') ?? sheet.draft.quantity ?? '',
+      quantity: fieldValue('c-qty') ?? sheet.draft?.quantity ?? '',
     };
   }
   if (sheet.type === 'custom-exercise') {
@@ -902,6 +903,14 @@ function closestAction(event) {
 }
 
 function onClick(event) {
+  const clickInsideSheet = Boolean(event.target.closest?.('[data-stop]'));
+  if (isGhostSheetDismiss(touchInsideSheet, clickInsideSheet)) {
+    const replay = pendingSheetControl;
+    clearSheetTouch();
+    if (replay?.isConnected) replay.click();
+    return;
+  }
+  clearSheetTouch();
   captureOpenDraft();
   const overlay = event.target.closest('.overlay');
   const stop = event.target.closest('[data-stop]');
@@ -1073,6 +1082,7 @@ function onClick(event) {
         draft: {
           id: food.id,
           name: food.name,
+          nameTouched: true,
           serving: food.serving || '',
           calories: String(food.calories ?? 0),
           carbs: String(food.carbs ?? 0),
@@ -1529,9 +1539,17 @@ function onInput(event) {
 
   const act = el.dataset.act;
   if (act === 'food-query') {
+    captureOpenDraft();
+    if (ui.sheet?.draft && !ui.sheet.draft.nameTouched && !ui.sheet.draft.id) {
+      ui.sheet.draft.name = el.value;
+    }
     ui.sheet.query = el.value;
     rememberCaret(el);
     render();
+    return;
+  }
+  if (ui.sheet?.type === 'food' && el.dataset.keep === 'c-name') {
+    ui.sheet.draft = { ...(ui.sheet.draft || {}), name: el.value, nameTouched: true };
     return;
   }
   if (act === 'food-servings') {
@@ -1674,8 +1692,37 @@ function sheetFieldFrom(node) {
 }
 
 let sheetTouch = null;
+let touchInsideSheet = false;
+let pendingSheetControl = null;
+let sheetTouchTimer = 0;
+
+function clearSheetTouch() {
+  touchInsideSheet = false;
+  pendingSheetControl = null;
+  clearTimeout(sheetTouchTimer);
+}
+
+function armSheetTouch(inside, control) {
+  touchInsideSheet = inside;
+  pendingSheetControl = control || null;
+  clearTimeout(sheetTouchTimer);
+  sheetTouchTimer = setTimeout(clearSheetTouch, 800);
+}
+
+function sheetControlFrom(node) {
+  if (!(node instanceof Element)) return null;
+  const boundary = node.closest('[data-stop]');
+  let el = node;
+  while (el) {
+    if (el.dataset?.act && el.matches('button, a')) return el;
+    if (boundary && el === boundary) return null;
+    el = el.parentElement;
+  }
+  return null;
+}
 
 function onSheetTouchStart(event) {
+  clearSheetTouch();
   if (event.touches.length !== 1) {
     sheetTouch = null;
     return;
@@ -1691,8 +1738,14 @@ function onSheetTouchEnd(event) {
   const touch = event.changedTouches[0];
   if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12) return;
 
+  const target = event.target instanceof Element ? event.target : event.target?.parentElement || null;
+  const inside = Boolean(target?.closest?.('[data-stop]'));
   const field = sheetFieldFrom(event.target);
   if (field) {
+    // Stop the delayed click from landing on the backdrop after the keyboard
+    // shifts the sheet, and focus the field in this gesture so iOS opens the keyboard.
+    event.preventDefault();
+    armSheetTouch(true, null);
     if (document.activeElement !== field) {
       try {
         field.focus({ preventScroll: true });
@@ -1703,14 +1756,18 @@ function onSheetTouchEnd(event) {
     return;
   }
 
-  const target = event.target instanceof Element ? event.target : null;
-  const overlay = target?.closest('.overlay');
-  const stop = target?.closest('[data-stop]');
-  if (!overlay || stop || ui.sheet?.busy) return;
+  if (inside) {
+    armSheetTouch(true, sheetControlFrom(target));
+    return;
+  }
+
+  const overlay = target?.closest?.('.overlay');
+  if (!overlay || ui.sheet?.busy) return;
   // WebKit does not synthesize a click for the dimmed backdrop, so the click
   // handler never sees the tap. preventDefault stops a later click from landing
   // on whatever was underneath after the sheet closes.
   event.preventDefault();
+  clearSheetTouch();
   ui.sheet = null;
   render();
 }
