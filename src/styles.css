@@ -11,6 +11,7 @@
   --radius: 16px;
   --section-gap: 14px;
   --tab-h: calc(64px + env(safe-area-inset-bottom, 0px));
+  --keyboard-inset: 0px;
   --header-h: 56px;
   --font: 'Manrope', system-ui, sans-serif;
   --display: 'Fraunces', Georgia, serif;
@@ -1080,15 +1081,33 @@ img {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  cursor: pointer;
 }
 
 .sheet {
   width: min(560px, 100%);
-  max-height: 88dvh;
+  max-height: min(88dvh, calc(100dvh - var(--keyboard-inset) - env(safe-area-inset-top, 0px) - 8px));
+  margin-bottom: var(--keyboard-inset);
   overflow: auto;
   background: var(--white);
   border-radius: 20px 20px 0 0;
-  padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 16px calc(20px + max(env(safe-area-inset-bottom, 0px) - var(--keyboard-inset), 0px));
+  touch-action: manipulation;
+  cursor: default;
+}
+
+.sheet input,
+.sheet textarea,
+.sheet select,
+.sheet button,
+.sheet label {
+  touch-action: manipulation;
+}
+
+.sheet input,
+.sheet textarea,
+.sheet select {
+  cursor: text;
 }
 
 .grab {
