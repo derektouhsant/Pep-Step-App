@@ -148,6 +148,10 @@ function foodSheet(s) {
   return renderFoodSheet({ mealLabel: labelMeal(s.meal), sheet: s, foods: allFoods() });
 }
 
+function goalField(id, label, value) {
+  return `<div class="field"><label for="${id}">${label}</label><input id="${id}" data-keep="${id}" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" value="${esc(value)}" /></div>`;
+}
+
 function goalsSheet() {
   const g = state.goals;
   return `
@@ -156,16 +160,16 @@ function goalsSheet() {
         <div class="grab"></div>
         <div class="row">
           <h3 style="margin:0;color:var(--navy)">Daily goals</h3>
-          <button class="text-btn" data-act="close-sheet">Close</button>
+          <button type="button" class="text-btn" data-act="close-sheet">Close</button>
         </div>
-        <div class="field"><label>Calories</label><input data-keep="g-cal" inputmode="numeric" value="${esc(g.calories)}" /></div>
+        ${goalField('g-cal', 'Calories', g.calories)}
         <div class="macro-inputs">
-          <div class="field"><label>Carbs (g)</label><input data-keep="g-c" inputmode="numeric" value="${esc(g.carbs)}" /></div>
-          <div class="field"><label>Protein (g)</label><input data-keep="g-p" inputmode="numeric" value="${esc(g.protein)}" /></div>
-          <div class="field"><label>Fat (g)</label><input data-keep="g-f" inputmode="numeric" value="${esc(g.fat)}" /></div>
-          <div class="field"><label>Water (cups)</label><input data-keep="g-w" inputmode="numeric" value="${esc(g.waterCups)}" /></div>
+          ${goalField('g-c', 'Carbs (g)', g.carbs)}
+          ${goalField('g-p', 'Protein (g)', g.protein)}
+          ${goalField('g-f', 'Fat (g)', g.fat)}
+          ${goalField('g-w', 'Water (cups)', g.waterCups)}
         </div>
-        <button class="primary-btn" data-act="save-goals">Save goals</button>
+        <button type="button" class="primary-btn" data-act="save-goals">Save goals</button>
       </div>
     </div>
   `;
@@ -179,7 +183,7 @@ function entrySheet(s) {
         <div class="grab"></div>
         <h3 style="margin:0 0 8px;color:var(--navy)">${esc(item.name)}</h3>
         <p class="muted">${esc(item.serving)}</p>
-        <div class="field"><label>Servings</label><input data-act="entry-servings" inputmode="decimal" value="${esc(item.servings)}" /></div>
+        <div class="field"><label for="entry-servings">Servings</label><input id="entry-servings" data-act="entry-servings" inputmode="decimal" autocomplete="off" value="${esc(item.servings)}" /></div>
         <button class="primary-btn" data-act="save-entry">Update</button>
         <button class="danger" style="width:100%;margin-top:12px" data-act="delete-entry">Remove from diary</button>
       </div>
@@ -908,6 +912,9 @@ function onClick(event) {
     return;
   }
 
+  // A tap on a field must focus it. preventDefault on this click is what stops iOS from doing that.
+  if (event.target.closest?.('input, textarea, select')) return;
+
   const btn = closestAction(event);
   if (!btn) return;
   const act = btn.dataset.act;
@@ -1618,11 +1625,107 @@ function onKey(event) {
   }
 }
 
+function keyboardOverlap() {
+  const vv = window.visualViewport;
+  if (!vv) return 0;
+  return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+}
+
+function syncKeyboardInset() {
+  document.documentElement.style.setProperty('--keyboard-inset', `${keyboardOverlap()}px`);
+}
+
+function revealSheetField(el) {
+  const sheet = el.closest('.sheet');
+  if (!sheet) return;
+  const pad = 12;
+  const bounds = sheet.getBoundingClientRect();
+  const rect = el.getBoundingClientRect();
+  if (rect.bottom > bounds.bottom - pad) sheet.scrollTop += rect.bottom - (bounds.bottom - pad);
+  else if (rect.top < bounds.top + pad) sheet.scrollTop -= bounds.top + pad - rect.top;
+}
+
+function onFocusIn(event) {
+  const el = event.target;
+  if (!(el instanceof HTMLElement) || !el.matches('input, textarea, select')) return;
+  if (!el.closest('.sheet')) return;
+  const y = window.scrollY;
+  const fix = () => {
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    syncKeyboardInset();
+    revealSheetField(el);
+  };
+  fix();
+  window.setTimeout(fix, 50);
+  window.setTimeout(fix, 320);
+}
+
+function sheetFieldFrom(node) {
+  if (!(node instanceof Element)) return null;
+  const label = node.closest('label');
+  const control =
+    node.closest('input, textarea, select') ||
+    label?.control ||
+    (label?.htmlFor ? document.getElementById(label.htmlFor) : null) ||
+    label?.querySelector('input, textarea, select');
+  if (!(control instanceof HTMLElement) || !control.closest('.sheet')) return null;
+  if (control.matches(':disabled') || control.readOnly) return null;
+  return control;
+}
+
+let sheetTouch = null;
+
+function onSheetTouchStart(event) {
+  if (event.touches.length !== 1) {
+    sheetTouch = null;
+    return;
+  }
+  const touch = event.touches[0];
+  sheetTouch = { x: touch.clientX, y: touch.clientY };
+}
+
+function onSheetTouchEnd(event) {
+  const start = sheetTouch;
+  sheetTouch = null;
+  if (!start || event.changedTouches.length !== 1) return;
+  const touch = event.changedTouches[0];
+  if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12) return;
+
+  const field = sheetFieldFrom(event.target);
+  if (field) {
+    if (document.activeElement !== field) {
+      try {
+        field.focus({ preventScroll: true });
+      } catch {
+        field.focus();
+      }
+    }
+    return;
+  }
+
+  const target = event.target instanceof Element ? event.target : null;
+  const overlay = target?.closest('.overlay');
+  const stop = target?.closest('[data-stop]');
+  if (!overlay || stop || ui.sheet?.busy) return;
+  // WebKit does not synthesize a click for the dimmed backdrop, so the click
+  // handler never sees the tap. preventDefault stops a later click from landing
+  // on whatever was underneath after the sheet closes.
+  event.preventDefault();
+  ui.sheet = null;
+  render();
+}
+
 export function init() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('touchstart', onSheetTouchStart, { passive: true });
+  document.addEventListener('touchend', onSheetTouchEnd, { passive: false });
+  document.addEventListener('focusin', onFocusIn);
+  window.visualViewport?.addEventListener('resize', syncKeyboardInset);
+  window.visualViewport?.addEventListener('scroll', syncKeyboardInset);
+  window.addEventListener('resize', syncKeyboardInset);
   if (!isNativeApp() && isPrivacyPath(window.location.pathname)) ui.screen = 'privacy';
   window.addEventListener('popstate', () => {
     ui.privacyFromApp = false;

@@ -77,7 +77,7 @@ export function renderFoodSheet({ mealLabel, sheet, foods }) {
           <p class="muted">${esc(selected.serving)} · ${Math.round(selected.calories * shownServings)} cal · C ${round1(selected.carbs * shownServings)} · P ${round1(selected.protein * shownServings)} · F ${round1(selected.fat * shownServings)}</p>
           <div class="field">
             <label for="food-servings">Servings</label>
-            <input id="food-servings" data-act="food-servings" data-keep="food-servings" inputmode="decimal" value="${esc(sheet.servings ?? 1)}" />
+            <input id="food-servings" data-act="food-servings" data-keep="food-servings" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(sheet.servings ?? 1)}" />
           </div>
           <button type="button" class="primary-btn" data-act="confirm-food">Add food</button>
           <button type="button" class="text-btn" style="width:100%;margin-top:8px" data-act="food-back">Back to search</button>
