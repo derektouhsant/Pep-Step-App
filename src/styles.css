@@ -188,21 +188,27 @@ img {
   margin-top: var(--section-gap);
 }
 
-/* Page sections that are not all cards (the workouts tile grid, then History).
-   The gap is the same 14px rhythm as .card + .card on Home. */
+/* Workouts home only. Margins, like Home's cards, so the plan card, tiles,
+   and History stay apart even when a flex column gap does not. The tile grid
+   uses that same gap both ways, and the padding clears the tab bar plus the
+   home indicator. */
 .stack {
+  --stack-gap: 16px;
   display: flex;
   flex-direction: column;
-  gap: var(--section-gap);
+  padding-bottom: calc(var(--stack-gap) + env(safe-area-inset-bottom, 0px));
 }
 
 .stack > * {
   min-width: 0;
 }
 
-.stack > .card,
-.stack > .section-gap {
-  margin-top: 0;
+.stack > * + * {
+  margin-top: var(--stack-gap);
+}
+
+.stack > .grid-2 {
+  gap: var(--stack-gap);
 }
 
 .row {
