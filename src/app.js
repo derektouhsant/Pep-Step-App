@@ -46,7 +46,13 @@ import {
   syncNow,
 } from './cloud/sync.js';
 import { clearHealthDeviceCache, connectHealth, disconnectHealth, getHealthSnapshot, initHealth } from './health/health.js';
-import { isNativeAndroid, isNativeApp, initNativeShell } from './native/platform.js';
+import { App } from '@capacitor/app';
+import { applySafeTop, isNativeAndroid, isNativeApp, initNativeShell } from './native/platform.js';
+import {
+  exerciseFormReturnsToLogger,
+  workoutBackStep,
+  workoutsTabResets,
+} from './views/workoutBack.js';
 
 let state = loadState();
 const ui = {
@@ -59,6 +65,7 @@ const ui = {
   toast: '',
   builder: { name: '', exercises: [], source: 'diy' },
   builderReturn: 'workout',
+  browseReturn: 'home',
   authEmail: '',
   screen: 'app',
   privacyFromApp: false,
@@ -404,6 +411,7 @@ function viewHtml() {
 
 function installBannerHtml() {
   if (ui.tab === 'more') return '';
+  if (ui.tab === 'workouts' && ui.workoutView !== 'home') return '';
   if (getSyncInfo().a2hsDismissed || isStandaloneApp()) return '';
   return renderInstallTip({ compact: true });
 }
@@ -427,6 +435,7 @@ export function render() {
   `;
   restoreFocus();
   mountWheels(root, commitTreadmillField);
+  syncHeaderOffset();
 }
 
 function restoreFocus() {
@@ -449,6 +458,12 @@ function restoreFocus() {
 function rememberCaret(target) {
   ui._keep = target.getAttribute('data-keep');
   ui._caret = target.selectionStart;
+}
+
+function syncHeaderOffset() {
+  const header = document.querySelector('.app-header');
+  if (!header) return;
+  document.documentElement.style.setProperty('--header-offset', `${header.offsetHeight}px`);
 }
 
 function ensureWorkout() {
@@ -811,6 +826,12 @@ function openCustomExerciseSheet({ name = '', purpose = 'log', bodyPart, returnS
     day: returnSheet?.day,
     index: returnSheet?.index,
     returnSheet,
+    returnToLogger:
+      !returnSheet &&
+      purpose === 'log' &&
+      ui.workoutView === 'browse' &&
+      ui.browseReturn === 'logger' &&
+      Boolean(state.activeWorkout),
     confirmDelete: false,
     draft: {
       name: exercise?.name || name || '',
@@ -822,9 +843,64 @@ function openCustomExerciseSheet({ name = '', purpose = 'log', bodyPart, returnS
 }
 
 function closeCustomExerciseSheet() {
-  const back = ui.sheet?.returnSheet || null;
-  ui.sheet = back;
+  const sheet = ui.sheet;
+  if (exerciseFormReturnsToLogger(sheet, state.activeWorkout)) {
+    ui.sheet = null;
+    ui.tab = 'workouts';
+    ui.workoutView = 'logger';
+    ui.search = '';
+    render();
+    return;
+  }
+  ui.sheet = sheet?.returnSheet || null;
   render();
+}
+
+function applyWorkoutBack() {
+  const next = workoutBackStep({
+    workoutView: ui.workoutView,
+    browseReturn: ui.browseReturn,
+    builderReturn: ui.builderReturn,
+    hasActiveWorkout: Boolean(state.activeWorkout),
+  });
+  if (!next) return false;
+  ui.workoutView = next.workoutView;
+  ui.browseReturn = next.browseReturn || ui.browseReturn;
+  ui.builderReturn = next.builderReturn || ui.builderReturn;
+  ui.search = '';
+  render();
+  return true;
+}
+
+function dismissSheet() {
+  if (!ui.sheet || ui.sheet.busy) return;
+  if (ui.sheet.type === 'custom-exercise') {
+    closeCustomExerciseSheet();
+    return;
+  }
+  ui.sheet = null;
+  render();
+}
+
+function stepBack() {
+  if (ui.sheet?.busy) return true;
+  if (ui.screen === 'privacy') {
+    const fromApp = ui.privacyFromApp;
+    ui.screen = 'app';
+    ui.privacyFromApp = false;
+    if (!isNativeApp() && isPrivacyPath(window.location.pathname)) {
+      if (fromApp) history.back();
+      else history.pushState({ pepstep: 'app' }, '', '/');
+    }
+    render();
+    return true;
+  }
+  if (ui.sheet) {
+    dismissSheet();
+    return true;
+  }
+  if (ui.tab === 'workouts' && ui.workoutView !== 'home') return applyWorkoutBack();
+  return false;
 }
 
 function saveCustomExerciseFromSheet() {
@@ -903,6 +979,12 @@ function closestAction(event) {
 }
 
 function onClick(event) {
+  if (swallowClick) {
+    swallowClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   const clickInsideSheet = Boolean(event.target.closest?.('[data-stop]'));
   if (isGhostSheetDismiss(touchInsideSheet, clickInsideSheet)) {
     const replay = pendingSheetControl;
@@ -915,9 +997,7 @@ function onClick(event) {
   const overlay = event.target.closest('.overlay');
   const stop = event.target.closest('[data-stop]');
   if (overlay && !stop) {
-    if (ui.sheet?.busy) return;
-    ui.sheet = null;
-    render();
+    dismissSheet();
     return;
   }
 
@@ -933,8 +1013,14 @@ function onClick(event) {
 
   const actions = {
     tab() {
-      ui.tab = btn.dataset.tab;
-      if (ui.tab !== 'workouts') ui.workoutView = ui.workoutView === 'logger' && state.activeWorkout ? 'logger' : ui.workoutView;
+      const next = btn.dataset.tab;
+      if (next === 'workouts' && workoutsTabResets(ui)) {
+        ui.sheet = null;
+        ui.workoutView = 'home';
+        ui.search = '';
+        ui.browseReturn = 'home';
+      }
+      ui.tab = next;
       render();
     },
     'go-diary'() {
@@ -944,9 +1030,10 @@ function onClick(event) {
     },
     'go-workouts'() {
       ui.tab = 'workouts';
-      if (!(state.activeWorkout && ui.workoutView === 'logger')) {
-        ui.workoutView = 'home';
-      }
+      ui.sheet = null;
+      ui.workoutView = 'home';
+      ui.search = '';
+      ui.browseReturn = 'home';
       render();
     },
     'go-more'() {
@@ -1016,14 +1103,7 @@ function onClick(event) {
       render();
     },
     'close-privacy'() {
-      const fromApp = ui.privacyFromApp;
-      ui.screen = 'app';
-      ui.privacyFromApp = false;
-      if (!isNativeApp() && isPrivacyPath(window.location.pathname)) {
-        if (fromApp) history.back();
-        else history.pushState({ pepstep: 'app' }, '', '/');
-      }
-      render();
+      stepBack();
     },
     'pick-food'() {
       const food = allFoods().find((f) => f.id === btn.dataset.id);
@@ -1146,16 +1226,7 @@ function onClick(event) {
       render();
     },
     'workout-home'() {
-      if (ui.builderReturn === 'from-builder') {
-        ui.workoutView = 'builder';
-        ui.builderReturn = 'workout';
-        ui.search = '';
-        render();
-        return;
-      }
-      ui.workoutView = 'home';
-      ui.search = '';
-      render();
+      applyWorkoutBack();
     },
     'start-workout'() {
       ensureWorkout();
@@ -1171,9 +1242,10 @@ function onClick(event) {
       render();
     },
     'open-browse'() {
+      ui.browseReturn = ui.workoutView === 'logger' ? 'logger' : 'home';
+      ui.builderReturn = 'workout';
       ui.workoutView = 'browse';
       ui.search = '';
-      ui.builderReturn = 'workout';
       render();
     },
     'open-plans'() {
@@ -1203,6 +1275,7 @@ function onClick(event) {
     },
     'builder-browse'() {
       ui.builderReturn = 'from-builder';
+      ui.browseReturn = 'home';
       ui.workoutView = 'browse';
       ui.search = '';
       render();
@@ -1637,10 +1710,7 @@ function onSubmit(event) {
 }
 
 function onKey(event) {
-  if (event.key === 'Escape' && ui.sheet && !ui.sheet.busy) {
-    ui.sheet = null;
-    render();
-  }
+  if (event.key === 'Escape') dismissSheet();
 }
 
 function keyboardOverlap() {
@@ -1768,8 +1838,48 @@ function onSheetTouchEnd(event) {
   // on whatever was underneath after the sheet closes.
   event.preventDefault();
   clearSheetTouch();
-  ui.sheet = null;
-  render();
+  dismissSheet();
+}
+
+let edgeSwipe = null;
+let swallowClick = false;
+
+function onEdgePointerDown(event) {
+  if (event.pointerType === 'mouse' || event.isPrimary === false || event.clientX > 28) {
+    edgeSwipe = null;
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('[data-wheel], input, textarea, select')) {
+    edgeSwipe = null;
+    return;
+  }
+  edgeSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+}
+
+function onEdgePointerUp(event) {
+  if (!edgeSwipe || event.pointerId !== edgeSwipe.id) return;
+  const dx = event.clientX - edgeSwipe.x;
+  const dy = event.clientY - edgeSwipe.y;
+  edgeSwipe = null;
+  if (dx < 72 || Math.abs(dy) > 56) return;
+  swallowClick = true;
+  window.setTimeout(() => {
+    swallowClick = false;
+  }, 500);
+  stepBack();
+}
+
+function onEdgePointerCancel(event) {
+  if (edgeSwipe && event.pointerId === edgeSwipe.id) edgeSwipe = null;
+}
+
+function listenForHardwareBack() {
+  const pending = App.addListener('backButton', () => {
+    if (stepBack()) return;
+    Promise.resolve(App.exitApp()).catch(() => {});
+  });
+  if (pending && typeof pending.catch === 'function') pending.catch(() => {});
 }
 
 export function init() {
@@ -1782,8 +1892,17 @@ export function init() {
   document.addEventListener('focusin', onFocusIn);
   window.visualViewport?.addEventListener('resize', syncKeyboardInset);
   window.visualViewport?.addEventListener('scroll', syncKeyboardInset);
-  window.addEventListener('resize', syncKeyboardInset);
+  window.addEventListener('resize', () => {
+    syncKeyboardInset();
+    applySafeTop();
+    syncHeaderOffset();
+  });
+  document.addEventListener('pointerdown', onEdgePointerDown);
+  document.addEventListener('pointerup', onEdgePointerUp);
+  document.addEventListener('pointercancel', onEdgePointerCancel);
   if (!isNativeApp() && isPrivacyPath(window.location.pathname)) ui.screen = 'privacy';
+  applySafeTop();
+  listenForHardwareBack();
   window.addEventListener('popstate', () => {
     ui.privacyFromApp = false;
     ui.screen = !isNativeApp() && isPrivacyPath(window.location.pathname) ? 'privacy' : 'app';
@@ -1792,6 +1911,7 @@ export function init() {
   });
   initNativeShell();
   render();
+  document.fonts?.ready?.then(() => syncHeaderOffset()).catch(() => {});
   initCloud({
     getState: () => state,
     setState(next) {
