@@ -63,7 +63,7 @@ img {
   top: 0;
   z-index: 20;
   min-height: var(--header-h);
-  padding: calc(10px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 10px
+  padding: calc(10px + var(--safe-top, env(safe-area-inset-top, 0px))) calc(16px + env(safe-area-inset-right, 0px)) 10px
     calc(16px + env(safe-area-inset-left, 0px));
   background: var(--navy);
   color: var(--white);
@@ -1092,7 +1092,7 @@ img {
 
 .sheet {
   width: min(560px, 100%);
-  max-height: min(88dvh, calc(100dvh - var(--keyboard-inset) - env(safe-area-inset-top, 0px) - 8px));
+  max-height: min(88dvh, calc(100dvh - var(--keyboard-inset) - var(--safe-top, env(safe-area-inset-top, 0px)) - 8px));
   margin-bottom: var(--keyboard-inset);
   overflow: auto;
   background: var(--white);
@@ -1213,6 +1213,11 @@ img {
   padding: 14px 18px;
   border: 0;
   border-radius: 999px;
+}
+
+.hero-card .grid-2 .steel-btn {
+  width: 100%;
+  text-align: center;
 }
 
 .hero-card .cta-btn {
@@ -1419,21 +1424,39 @@ img {
   color: var(--navy);
 }
 
-.back-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+.screen-back {
+  position: sticky;
+  top: var(--header-offset, 0px);
+  z-index: 15;
+  margin: -16px calc(-16px - env(safe-area-inset-right, 0px)) 12px calc(-16px - env(safe-area-inset-left, 0px));
+  padding: 0 calc(8px + env(safe-area-inset-right, 0px)) 0 calc(8px + env(safe-area-inset-left, 0px));
+  background: var(--pale);
 }
 
-.back-row button {
-  background: var(--white);
-  color: var(--navy);
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px 0 0;
   border: 0;
-  border-radius: 999px;
-  padding: 8px 12px;
+  background: transparent;
+  color: var(--navy);
+  font-size: 17px;
   font-weight: 800;
-  box-shadow: var(--shadow);
+  line-height: 1;
+}
+
+.back-link svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.sheet .back-link {
+  margin: -4px 0 2px;
+  padding-left: 0;
 }
 
 @media (min-width: 560px) {

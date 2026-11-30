@@ -23,6 +23,13 @@ import { clearLocalState, defaultState, loadState, saveState } from '../src/stor
 import { renderExerciseSheet } from '../src/views/customForm.js';
 import { EXERCISES } from '../src/data/exercises.js';
 import { renderWorkouts } from '../src/views/workouts.js';
+import { safeTopPx } from '../src/native/safeTop.js';
+import {
+  exerciseFormReturnsToLogger,
+  workoutBackLabel,
+  workoutBackStep,
+  workoutsTabResets,
+} from '../src/views/workoutBack.js';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -199,6 +206,10 @@ assert(exerciseForm.includes('Name is enough to save'), 'the exercise form says 
 assert(exerciseForm.includes('Strength') && exerciseForm.includes('Cardio'), 'exercise type is strength or cardio');
 assert(exerciseForm.includes('Muscle group'), 'muscle group is optional');
 assert(exerciseForm.includes('Save &amp; add') || exerciseForm.includes('Save & add'), 'a new exercise is saved and selected');
+assert(exerciseForm.includes('class="back-link"'), 'the exercise form has a back control');
+assert(exerciseForm.includes('data-act="close-custom-exercise"'), 'form back closes the form');
+assert(exerciseForm.includes('>Back<'), 'form back says Back');
+assert(exerciseForm.indexOf('back-link') < exerciseForm.indexOf('Add exercise'), 'form back sits above the title');
 assertClean('exercise form', exerciseForm);
 
 const exerciseEdit = renderExerciseSheet({
@@ -228,6 +239,80 @@ assert(mine.includes('Yard work'), 'a saved exercise shows in its muscle group')
 assert(mine.includes('My item'), 'a saved exercise is marked My item');
 assert(mine.includes('data-act="edit-custom-exercise"'), 'a saved exercise can be edited from the list');
 assert(mine.includes('Add custom'), 'the exercise list offers add custom before a search');
+
+const draftWorkout = {
+  ...defaultState(),
+  activeWorkout: {
+    id: 'w1',
+    name: 'Workout',
+    startedAt: Date.UTC(2026, 10, 30, 15),
+    exercises: [
+      {
+        exerciseId: 'calf',
+        name: 'Bodyweight Calf Raise',
+        bodyPart: 'legs',
+        log: 'strength',
+        target: '2 x 8',
+        sets: [{ weight: '5', reps: '8', done: false }],
+      },
+    ],
+  },
+};
+const logger = renderWorkouts(draftWorkout, { workoutView: 'logger' }, []);
+assert(logger.includes('class="back-link"'), 'the logger has a back control');
+assert(logger.includes('>Workouts<'), 'logger back says Workouts');
+assert(logger.includes('M15 6l-6 6 6 6'), 'logger back includes a chevron');
+assert(logger.indexOf('back-link') < logger.indexOf('Bodyweight Calf Raise'), 'logger back is above the exercises');
+assert(workoutBackLabel({ workoutView: 'logger' }) === 'Workouts', 'the logger labels back as Workouts');
+
+const picker = renderWorkouts(
+  draftWorkout,
+  { workoutView: 'browse', browsePart: 'legs', search: '', browseReturn: 'logger', builderReturn: 'workout', builder: { exercises: [] } },
+  EXERCISES
+);
+assert(picker.includes('>Back<'), 'add-exercise back says Back');
+assert(picker.indexOf('back-link') < picker.indexOf('Exercises'), 'add-exercise back is at the top');
+const backToLogger = workoutBackStep({
+  workoutView: 'browse',
+  browseReturn: 'logger',
+  builderReturn: 'workout',
+  hasActiveWorkout: true,
+});
+assert(backToLogger.workoutView === 'logger', 'picker back returns to the logger');
+assert(!('activeWorkout' in backToLogger), 'picker back does not drop the draft');
+
+const leaveLogger = workoutBackStep({ workoutView: 'logger', hasActiveWorkout: true });
+assert(leaveLogger.workoutView === 'home', 'logger back returns to the workouts page');
+assert(!('activeWorkout' in leaveLogger), 'logger back keeps the in-progress workout');
+assert(
+  workoutBackStep({ workoutView: 'browse', browseReturn: 'logger', hasActiveWorkout: false }).workoutView === 'home',
+  'a picker with nothing to resume returns to workouts'
+);
+assert(
+  workoutBackStep({ workoutView: 'browse', builderReturn: 'from-builder', hasActiveWorkout: true }).workoutView === 'builder',
+  'plan builder back still returns to the builder'
+);
+
+const workoutsHome = renderWorkouts(draftWorkout, { workoutView: 'home' }, []);
+assert(workoutsHome.includes('Resume workout'), 'the workouts page can resume the draft');
+assert(workoutsHome.includes('In progress'), 'the draft stays visible on workouts');
+assert(workoutsTabResets({ workoutView: 'logger' }), 'the workouts tab leaves an open logger');
+assert(workoutsTabResets({ workoutView: 'browse', browseReturn: 'logger' }), 'the workouts tab leaves the add-exercise picker');
+assert(
+  workoutsTabResets({ workoutView: 'browse', sheet: { type: 'custom-exercise', returnToLogger: true } }),
+  'the workouts tab leaves the custom exercise form'
+);
+assert(!workoutsTabResets({ workoutView: 'home' }), 'the workouts home stays put');
+assert(!workoutsTabResets({ workoutView: 'plans' }), 'other workout screens keep their own back control');
+assert(
+  exerciseFormReturnsToLogger({ type: 'custom-exercise', returnToLogger: true }, { id: 'w1' }),
+  'the exercise form returns to the logger'
+);
+assert(!exerciseFormReturnsToLogger({ type: 'custom-exercise', returnToLogger: false }, { id: 'w1' }), 'other exercise forms do not jump to the logger');
+assert(safeTopPx({ measured: 47 }) === 47, 'a reported safe area is kept');
+assert(safeTopPx({ measured: 0, nativeIos: true }) === 59, 'iOS with no reported inset clears the status bar');
+assert(safeTopPx({ measured: 0, standaloneIos: true }) === 59, 'a standalone iPhone with no reported inset clears the status bar');
+assert(safeTopPx({ measured: 0 }) === 0, 'a normal browser does not add status-bar padding');
 
 const plan = buildProgramPlan({ startDate: '2026-11-01', goals: {} });
 const doc = programDoc(plan);

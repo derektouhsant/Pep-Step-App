@@ -9,6 +9,7 @@ import { esc, formatDuration, formatTime, todayISO } from '../utils.js';
 import { icons } from '../icons.js';
 import { renderTreadmillBlock } from './treadmill.js';
 import { renderPhasePills, renderTodayProgramCard } from './programCard.js';
+import { renderScreenBack, workoutBackLabel } from './workoutBack.js';
 
 export function coverageSet(exercises) {
   const list = Array.isArray(exercises) ? exercises : [];
@@ -33,16 +34,16 @@ function coverageGrid(exercises) {
 
 export function renderWorkouts(state, ui, catalog, extras = {}) {
   if (ui.workoutView === 'browse') return renderBrowse(ui, catalog, extras);
-  if (ui.workoutView === 'logger') return renderLogger(state, catalog);
-  if (ui.workoutView === 'plans') return renderPlans(state);
-  if (ui.workoutView === 'program') return renderProgram(state);
+  if (ui.workoutView === 'logger') return renderLogger(state, catalog, ui);
+  if (ui.workoutView === 'plans') return renderPlans(state, ui);
+  if (ui.workoutView === 'program') return renderProgram(state, ui);
   if (ui.workoutView === 'builder') return renderBuilder(ui);
   if (ui.workoutView === 'videos') return renderVideos(ui, catalog);
   return renderHome(state, extras.health);
 }
 
-function backBtn(label = 'Workouts') {
-  return `<div class="back-row"><button data-act="workout-home">${esc(label)}</button></div>`;
+function backBtn(ui) {
+  return renderScreenBack(workoutBackLabel(ui));
 }
 
 function healthDetail(workout) {
@@ -118,7 +119,7 @@ function renderHome(state, health) {
                 : ''
             }</p>
             <div class="grid-2" style="margin-top:12px">
-              <button class="steel-btn" data-act="open-logger">Resume</button>
+              <button class="steel-btn" data-act="open-logger">Resume workout</button>
               <button class="steel-btn" data-act="finish-workout" style="background:transparent;border:1px solid rgba(255,255,255,.35)">Finish</button>
             </div>
           </section>`
@@ -182,7 +183,7 @@ function renderBrowse(ui, catalog, extras = {}) {
   const typed = cleanName(ui.search);
 
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <h2 style="margin:0 0 10px;color:var(--navy)">Exercises</h2>
     <input class="search" data-act="search" data-keep="search" placeholder="Search this body part" value="${esc(ui.search || '')}" />
     ${extras.libraryNote ? `<p class="muted" data-custom-library-note>${esc(extras.libraryNote)}</p>` : ''}
@@ -216,10 +217,10 @@ function resolveLog(ex, catalog) {
   return 'strength';
 }
 
-function renderLogger(state, catalog) {
+function renderLogger(state, catalog, ui) {
   const w = state.activeWorkout;
   if (!w) {
-    return `${backBtn()}<section class="card"><p>No active workout.</p><button class="primary-btn" data-act="start-workout">Start workout</button></section>`;
+    return `${backBtn(ui)}<section class="card"><p>No active workout.</p><button class="primary-btn" data-act="start-workout">Start workout</button></section>`;
   }
 
   const blocks = (w.exercises || [])
@@ -279,7 +280,7 @@ function renderLogger(state, catalog) {
     .join('');
 
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <div class="row" style="margin-bottom:${w.programWeek ? '4px' : '10px'}">
       <h2 style="margin:0;color:var(--navy)">${esc(w.name || 'Workout')}</h2>
       <button class="steel-btn" data-act="finish-workout">Finish</button>
@@ -315,12 +316,12 @@ function renderProgramCard(plan, todaySlot) {
   `;
 }
 
-function renderPlans(state) {
+function renderPlans(state, ui) {
   const program = activeProgramPlan(state);
   const plans = (state.plans || []).filter((plan) => !isProgramPlan(plan));
   const todaySlot = program ? resolveToday(program, todayISO()) : null;
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <div class="row">
       <h2 style="margin:0;color:var(--navy)">Plans</h2>
       <button class="text-btn" data-act="open-builder">New</button>
@@ -363,11 +364,11 @@ function renderPlans(state) {
   `;
 }
 
-function renderProgram(state) {
+function renderProgram(state, ui) {
   const plan = activeProgramPlan(state);
   if (!plan) {
     return `
-      ${backBtn()}
+      ${backBtn(ui)}
       <section class="card">
         <h2 style="margin:0 0 8px;color:var(--navy)">No active plan</h2>
         <p class="muted">Build a 16-week movement plan in one tap.</p>
@@ -380,7 +381,7 @@ function renderProgram(state) {
   const currentIndex = todaySlot && todaySlot.kind !== 'complete' ? todaySlot.index : -1;
   const canStart = todaySlot?.kind === 'ready';
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <h2 style="margin:0 0 6px;color:var(--navy)">${esc(plan.name)}</h2>
     <p class="muted" style="margin-top:0">${doc.level ? `${esc(doc.level)} · ` : ''}${doc.daysPerWeek ? `${doc.daysPerWeek} days a week · ` : ''}${esc(doc.split || 'movement')} · 16 weeks</p>
     ${renderPhasePills(doc)}
@@ -443,7 +444,7 @@ function renderBuilder(ui) {
   const canSave = b.source === 'ai' ? canSaveAi : canSaveDiy;
 
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <h2 style="margin:0 0 8px;color:var(--navy)">Plan builder</h2>
     <section class="card">
       <div class="field">
@@ -492,7 +493,7 @@ function renderVideos(ui, catalog) {
   const offer = renderExerciseAddSlot({ query: ui.search, pool: catalog });
 
   return `
-    ${backBtn()}
+    ${backBtn(ui)}
     <h2 style="margin:0 0 8px;color:var(--navy)">Video library</h2>
     <p class="muted">Placeholders for now — form videos will land here later.</p>
     <input class="search" data-act="search" data-keep="search" placeholder="Search videos" value="${esc(ui.search || '')}" />

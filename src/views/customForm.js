@@ -6,6 +6,7 @@ import {
   shouldOfferAdd,
 } from '../customItems.js';
 import { esc, round1 } from '../utils.js';
+import { renderBackLink } from './workoutBack.js';
 
 export function renderMineTag() {
   return '<span class="mine-tag">My item</span>';
@@ -212,10 +213,8 @@ export function renderExerciseSheet({ sheet, note = '' }) {
     <div class="overlay" data-act="close-sheet">
       <div class="sheet" data-stop>
         <div class="grab"></div>
-        <div class="row">
-          <h3 style="margin:0;color:var(--navy)">${editing ? 'Edit exercise' : 'Add exercise'}</h3>
-          <button type="button" class="text-btn" data-act="close-custom-exercise">Back</button>
-        </div>
+        ${renderBackLink('Back', 'close-custom-exercise')}
+        <h3 style="margin:0 0 8px;color:var(--navy)">${editing ? 'Edit exercise' : 'Add exercise'}</h3>
         <p class="muted">Name is enough to save. Type and muscle group are optional.</p>
         ${note ? `<p class="muted" data-custom-library-note>${esc(note)}</p>` : ''}
         <form data-custom-exercise>
