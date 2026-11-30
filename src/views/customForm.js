@@ -63,7 +63,6 @@ export function renderFoodSheet({ mealLabel, sheet, foods }) {
   const selected = sheet.food;
   const servings = Number(sheet.servings);
   const shownServings = Number.isFinite(servings) && servings > 0 ? servings : 1;
-  if (sheet.draft) return renderFoodDraft(mealLabel, sheet);
   if (selected) {
     return `
       <div class="overlay" data-act="close-sheet">
@@ -87,18 +86,20 @@ export function renderFoodSheet({ mealLabel, sheet, foods }) {
   return renderFoodSearch(mealLabel, sheet, foods);
 }
 
+export function foodNameValue(sheet) {
+  const draft = sheet?.draft;
+  if (draft?.id || draft?.nameTouched) return draft.name || '';
+  return sheet?.query || '';
+}
+
 function renderFoodSearch(mealLabel, sheet, foods) {
   const query = sheet.query || '';
   const q = query.trim().toLowerCase();
   const matches = (foods || [])
     .filter((food) => !q || String(food.name || '').toLowerCase().includes(q))
     .slice(0, 40);
-  const typed = cleanName(query);
-  const add = typed
-    ? shouldOfferAdd(foods, query)
-      ? renderAddCustomButton({ act: 'start-custom-food', query })
-      : ''
-    : renderAddCustomButton({ act: 'start-custom-food', query: '', quiet: true });
+  const editing = Boolean(sheet.draft?.id);
+  const draft = { ...(sheet.draft || {}), name: foodNameValue(sheet), confirmDelete: sheet.confirmDelete };
   return `
     <div class="overlay" data-act="close-sheet">
       <div class="sheet" data-stop>
@@ -108,14 +109,14 @@ function renderFoodSearch(mealLabel, sheet, foods) {
           <button type="button" class="text-btn" data-act="close-sheet">Close</button>
         </div>
         <input class="search" data-act="food-query" data-keep="food-query" placeholder="Search foods" value="${esc(query)}" />
-        ${add}
         <div id="food-results">
           ${
             matches.length
               ? matches.map((food) => foodRow(food)).join('')
-              : `<p class="muted">${q ? 'No foods match.' : 'Search the list, or add your own.'}</p>`
+              : `<p class="muted">${q ? 'No matches. Log a custom food below.' : 'Search the list, or log a custom food below.'}</p>`
           }
         </div>
+        ${renderFoodFields(draft, { editing, error: sheet.macroError })}
       </div>
     </div>`;
 }
@@ -128,47 +129,37 @@ function macroInput(id, label, value) {
     </div>`;
 }
 
-function renderFoodDraft(mealLabel, sheet) {
-  const draft = sheet.draft || {};
-  const editing = Boolean(draft.id);
+function renderFoodFields(draft, { editing, error }) {
   return `
-    <div class="overlay" data-act="close-sheet">
-      <div class="sheet" data-stop>
-        <div class="grab"></div>
-        <div class="row">
-          <h3 style="margin:0;color:var(--navy)">${editing ? 'Edit food' : `Add to ${esc(mealLabel)}`}</h3>
-          <button type="button" class="text-btn" data-act="food-draft-back">Back</button>
+    <form data-custom-food>
+      <h3 style="margin:16px 0 8px;color:var(--navy)">${editing ? 'Edit food' : 'Custom food'}</h3>
+      <p class="muted">Name is required. Macros are for one serving and can be left blank.</p>
+      ${draftField('c-name', 'Name', draft.name, 'e.g. Homemade chili')}
+      <section class="macro-panel" data-macro-panel>
+        <h4>Macros per serving</h4>
+        ${draftField('c-serving', 'Serving size', draft.serving, 'e.g. 1 cup, 100 g')}
+        ${macroInput('c-cal', 'Calories', draft.calories)}
+        <div class="macro-inputs macros-3">
+          ${macroInput('c-p', 'Protein (g)', draft.protein)}
+          ${macroInput('c-c', 'Carbs (g)', draft.carbs)}
+          ${macroInput('c-f', 'Fat (g)', draft.fat)}
         </div>
-        <p class="muted">Name is required. Macros are for one serving and can be left blank.</p>
-        <form data-custom-food>
-          ${draftField('c-name', 'Name', draft.name, 'e.g. Homemade chili')}
-          <section class="macro-panel" data-macro-panel>
-            <h4>Macros per serving</h4>
-            ${draftField('c-serving', 'Serving size', draft.serving, 'e.g. 1 cup, 100 g')}
-            ${macroInput('c-cal', 'Calories', draft.calories)}
-            <div class="macro-inputs macros-3">
-              ${macroInput('c-p', 'Protein (g)', draft.protein)}
-              ${macroInput('c-c', 'Carbs (g)', draft.carbs)}
-              ${macroInput('c-f', 'Fat (g)', draft.fat)}
-            </div>
-            ${editing ? '' : macroInput('c-qty', 'How many servings', draft.quantity ?? '1')}
-            ${sheet.macroError ? `<p class="warn" data-macro-error>${esc(sheet.macroError)}</p>` : ''}
-          </section>
-          <button type="button" class="primary-btn" data-act="save-custom">${editing ? 'Save' : 'Save & add'}</button>
-        </form>
-        ${
-          editing
-            ? deleteBlock({
-                asking: sheet.confirmDelete,
-                askAct: 'ask-delete-custom',
-                confirmAct: 'delete-custom-food',
-                noun: 'food',
-                kept: 'Meals you already logged stay as they are.',
-              })
-            : ''
-        }
-      </div>
-    </div>`;
+        ${editing ? '' : macroInput('c-qty', 'How many servings', draft.quantity ?? '1')}
+        ${error ? `<p class="warn" data-macro-error>${esc(error)}</p>` : ''}
+      </section>
+      <button type="button" class="primary-btn" data-act="save-custom">${editing ? 'Save' : 'Save & add'}</button>
+      ${
+        editing
+          ? deleteBlock({
+              asking: draft.confirmDelete,
+              askAct: 'ask-delete-custom',
+              confirmAct: 'delete-custom-food',
+              noun: 'food',
+              kept: 'Meals you already logged stay as they are.',
+            })
+          : ''
+      }
+    </form>`;
 }
 
 export function renderExerciseRows(list, { action = 'add-exercise', actionLabel = 'Add' } = {}) {

@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { isGhostSheetDismiss } from '../src/sheetTap.js';
+import { foodNameValue, renderFoodSheet } from '../src/views/customForm.js';
 import { dayTotals, renderDiary } from '../src/views/diary.js';
 import { mergeStates } from '../src/cloud/merge.js';
 import { cloudStateFromTables, getSyncInfo, pushStateToCloud } from '../src/cloud/sync.js';
@@ -18,7 +20,7 @@ import {
 } from '../src/customItems.js';
 import { buildProgramPlan, programDoc, swapProgramExercise } from '../src/program.js';
 import { clearLocalState, defaultState, loadState, saveState } from '../src/storage.js';
-import { renderExerciseSheet, renderFoodSheet } from '../src/views/customForm.js';
+import { renderExerciseSheet } from '../src/views/customForm.js';
 import { EXERCISES } from '../src/data/exercises.js';
 import { renderWorkouts } from '../src/views/workouts.js';
 
@@ -135,9 +137,11 @@ const searching = renderFoodSheet({
   sheet: { type: 'food', meal: 'lunch', query: 'yard chili', servings: 1 },
   foods,
 });
-assert(searching.includes('Add “yard chili”'), 'a food search that misses offers the typed name');
-assert(searching.includes('No foods match.'), 'a missed food search says so');
-assert(searching.includes('data-act="start-custom-food"'), 'the add control is a button');
+assert(searching.includes('No matches. Log a custom food below.'), 'a missed food search points at the form below');
+assert(searching.includes('Custom food'), 'the custom food form stays in the search sheet');
+assert(searching.includes('id="c-name"'), 'the name field is in the sheet');
+assert(foodNameValue({ query: 'yard chili' }) === 'yard chili', 'the name starts as the search text');
+assert(searching.includes('value="yard chili"'), 'the name field is filled from the search');
 assertClean('food search', searching);
 
 const savedFood = renderFoodSheet({
@@ -147,14 +151,15 @@ const savedFood = renderFoodSheet({
 });
 assert(savedFood.includes('My item'), 'a saved food is marked My item');
 assert(savedFood.includes('data-act="edit-custom-food"'), 'a saved food can be edited');
-assert(savedFood.includes('Add “homemade”'), 'a partial food match still offers the exact typed name');
+assert(savedFood.includes('value="homemade"'), 'a partial search still fills the custom name');
 
 const exact = renderFoodSheet({
   mealLabel: 'Lunch',
   sheet: { type: 'food', meal: 'lunch', query: 'Oatmeal', servings: 1 },
   foods,
 });
-assert(!exact.includes('Add “Oatmeal”'), 'an exact food match does not offer a duplicate');
+assert(exact.includes('Oatmeal'), 'an exact match stays selectable');
+assert(foodNameValue({ query: 'Oatmeal', draft: { id: 'mine', name: 'My oats', nameTouched: true } }) === 'My oats', 'editing a saved food does not replace its name with the search');
 
 const draft = renderFoodSheet({
   mealLabel: 'Lunch',
@@ -373,5 +378,9 @@ for (const phrase of [
   assert(sql.includes(phrase), `migration should include: ${phrase}`);
 }
 assert(!/service_role/i.test(sql), 'the migration does not mention a service role key');
+
+assert(isGhostSheetDismiss(true, false) === true, 'a tap that started in the sheet must not dismiss when the click hits the backdrop');
+assert(isGhostSheetDismiss(true, true) === false, 'a tap that stays on the sheet is handled');
+assert(isGhostSheetDismiss(false, false) === false, 'a backdrop tap still dismisses');
 
 console.log('custom item checks ok');
