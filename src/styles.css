@@ -1583,3 +1583,18 @@ img {
   -webkit-appearance: none;
   margin: 0;
 }
+
+.food-credit,
+.food-status {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.portion-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}

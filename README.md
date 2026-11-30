@@ -53,6 +53,7 @@ Checks:
 ```bash
 npm run check-data
 npm run check-sync
+npm run check-food-search
 ```
 
 ## Set up Supabase (cloud sync)
@@ -74,6 +75,67 @@ VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 Never put the `service_role` key in this app. The anon key is a public client key; RLS is what protects user data.
 
 Restart `npm run dev` after changing env vars.
+
+## Food catalog
+
+Diary search uses a shared food list: USDA FoodData Central (public domain) and Open Food Facts (Open Database License). Open Food Facts stays in its own table. The phone does not download the whole list. It asks Supabase as you type, and a short list of common foods in the app still works with no connection. Foods you add yourself stay in your account and show up first when the name matches.
+
+The app only uses the anon key. Loading the list is a separate step you run once on your computer.
+
+### 1. Create the empty tables
+
+In the Supabase dashboard, open **SQL Editor**, paste `supabase/migrations/005_food_catalog.sql`, and run it. You can do this before the downloads finish. It does not need the service role key. Running it again is safe.
+
+### 2. Build the lists
+
+On your computer, open Terminal, go to this project folder, and run:
+
+```bash
+node scripts/import-usda.mjs
+node scripts/import-off.mjs
+```
+
+Each command downloads the official file, drops foods that are missing calories or macros, and writes a CSV under `data/catalog/`. Those CSVs are not part of the app. The USDA download includes a large branded-food file (about 450 MB). The Open Food Facts download is about 1.5 GB. Both need an internet connection and can take a while. The commands print how many foods they kept and how big the CSV is.
+
+A run on November 30, 2026 kept:
+
+| Source | Foods | File |
+| --- | --- | --- |
+| USDA Foundation Foods | 318 | |
+| USDA SR Legacy | 7,691 | |
+| USDA FNDDS (survey) | 5,318 | |
+| USDA Branded, United States | 416,411 | `usda_foods.csv`, 175 MB for all USDA rows |
+| Open Food Facts, United States | 777,789 | `off_foods.csv`, 254 MB |
+
+That is about 1.2 million foods and about 430 MB of CSV. The database, with the search indexes, needs more room than a free Supabase database (500 MB). If the load does not fit, run `node scripts/import-usda.mjs --skip-branded` and load again. That keeps the generic USDA foods and still loads Open Food Facts for packaged foods. The October 2026 Foundation zip on the USDA site is missing the food tables, so the script uses the April 2026 Foundation file.
+
+To try search on this computer before the Supabase load:
+
+```bash
+node scripts/preview-food-catalog.mjs
+```
+
+Leave that running, then in a second Terminal:
+
+```bash
+VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=preview npm run dev
+```
+
+That preview address is only for this computer. Do not put it in `.env.local`.
+
+### 3. Load the lists into Supabase
+
+In Supabase, open **Project Settings → API**. Copy the **Project URL** and the **service_role** secret.
+
+In Terminal, from the project folder, run the command below. Paste your own URL and key in place of the examples. Do not save the key in a file, and do not put it in `.env.local`.
+
+```bash
+SUPABASE_URL="https://YOUR_PROJECT.supabase.co" \
+SUPABASE_SERVICE_ROLE_KEY="paste-the-service-role-key" \
+node scripts/load-food-catalog.mjs
+```
+
+When it finishes, search in the app for a general food such as chicken breast or banana, and a brand such as Chobani or Cheerios. Running the load again updates the same foods instead of duplicating them.
 
 ## Test sync on two browsers
 

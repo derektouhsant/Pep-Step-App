@@ -1,4 +1,5 @@
 import { BODY_PARTS, bodyPartName } from '../data/exercises.js';
+import { FOOD_DATA_CREDIT, foodSourceLabel, portionsOf } from '../data/foodSearch.js';
 import {
   addCustomLabel,
   cleanName,
@@ -26,12 +27,20 @@ function macroSummary(food) {
   return `${cal} cal · P ${protein}g · C ${carbs}g · F ${fat}g`;
 }
 
+function catalogMeta(food) {
+  const bits = [];
+  if (food.brand) bits.push(food.brand);
+  if (food.serving) bits.push(food.serving);
+  const lead = bits.join(' · ');
+  return lead ? `${lead} · ${macroSummary(food)}` : macroSummary(food);
+}
+
 function foodRow(food) {
   const mine = food.custom ? renderMineTag() : '';
   const side = food.custom
     ? `<button type="button" class="text-btn" data-act="edit-custom-food" data-id="${esc(food.id)}">Edit</button>`
     : `<div class="food-cals">${Math.round(Number(food.calories) || 0)}</div>`;
-  const meta = food.custom ? `${food.serving} · ${macroSummary(food)}` : food.serving;
+  const meta = food.custom ? `${food.serving} · ${macroSummary(food)}` : catalogMeta(food);
   return `
     <div class="list-row">
       <button type="button" class="list-hit" data-act="pick-food" data-id="${esc(food.id)}">
@@ -74,7 +83,10 @@ export function renderFoodSheet({ mealLabel, sheet, foods }) {
             <button type="button" class="text-btn" data-act="close-sheet">Close</button>
           </div>
           <p class="food-name" style="margin:12px 0 4px">${esc(selected.name)}${selected.custom ? renderMineTag() : ''}</p>
-          <p class="muted">${esc(selected.serving)} · ${Math.round(selected.calories * shownServings)} cal · C ${round1(selected.carbs * shownServings)} · P ${round1(selected.protein * shownServings)} · F ${round1(selected.fat * shownServings)}</p>
+          ${selected.brand ? `<p class="food-meta">${esc(selected.brand)}</p>` : ''}
+          ${foodSourceLabel(selected) ? `<p class="food-meta">${esc(foodSourceLabel(selected))}</p>` : ''}
+          ${portionPicker(selected)}
+          <p class="muted">${esc(detailLine(selected, shownServings))}</p>
           <div class="field">
             <label for="food-servings">Servings</label>
             <input id="food-servings" data-act="food-servings" data-keep="food-servings" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(sheet.servings ?? 1)}" />
@@ -93,14 +105,53 @@ export function foodNameValue(sheet) {
   return sheet?.query || '';
 }
 
+function detailLine(food, servings) {
+  const bits = [
+    food.serving,
+    `${Math.round((Number(food.calories) || 0) * servings)} cal`,
+    `C ${round1((Number(food.carbs) || 0) * servings)}g`,
+    `P ${round1((Number(food.protein) || 0) * servings)}g`,
+    `F ${round1((Number(food.fat) || 0) * servings)}g`,
+  ];
+  if (Number(food.fiber) > 0) bits.push(`Fiber ${round1(food.fiber * servings)}g`);
+  if (Number(food.sugar) > 0) bits.push(`Sugar ${round1(food.sugar * servings)}g`);
+  return bits.filter(Boolean).join(' · ');
+}
+
+function portionPicker(food) {
+  const portions = portionsOf(food);
+  if (portions.length < 2) return '';
+  const index = food.portionIndex || 0;
+  return `<div class="portion-row">${portions
+    .map(
+      (portion, i) =>
+        `<button type="button" class="part-chip ${i === index ? 'active' : ''}" data-act="pick-portion" data-index="${i}">${esc(portion.label)}</button>`
+    )
+    .join('')}</div>`;
+}
+
+function catalogStatusLine(sheet) {
+  if (!sheet.catalog) return '';
+  if (sheet.barcodeStatus === 'loading') return 'Looking up that barcode…';
+  if (sheet.barcodeStatus === 'miss') return 'No food for that barcode.';
+  const query = String(sheet.query || '').trim();
+  if (query.length < 2) return '';
+  if (sheet.remoteStatus === 'loading') return 'Searching the full catalog…';
+  if (sheet.remoteStatus === 'error' || sheet.catalogSource === 'error') {
+    return 'The full catalog is not available yet. Showing common foods on this device.';
+  }
+  return '';
+}
+
 function renderFoodSearch(mealLabel, sheet, foods) {
   const query = sheet.query || '';
   const q = query.trim().toLowerCase();
-  const matches = (foods || [])
-    .filter((food) => !q || String(food.name || '').toLowerCase().includes(q))
-    .slice(0, 40);
+  const matches = sheet.prepared
+    ? (foods || []).slice(0, 40)
+    : (foods || []).filter((food) => !q || String(food.name || '').toLowerCase().includes(q)).slice(0, 40);
   const editing = Boolean(sheet.draft?.id);
   const draft = { ...(sheet.draft || {}), name: foodNameValue(sheet), confirmDelete: sheet.confirmDelete };
+  const status = catalogStatusLine(sheet);
   return `
     <div class="overlay" data-act="close-sheet">
       <div class="sheet" data-stop>
@@ -110,6 +161,13 @@ function renderFoodSearch(mealLabel, sheet, foods) {
           <button type="button" class="text-btn" data-act="close-sheet">Close</button>
         </div>
         <input class="search" data-act="food-query" data-keep="food-query" placeholder="Search foods" value="${esc(query)}" />
+        <p class="food-credit" data-food-credit>${esc(FOOD_DATA_CREDIT)}</p>
+        ${
+          sheet.catalog
+            ? `<input class="search" data-act="food-barcode" data-keep="food-barcode" inputmode="numeric" autocomplete="off" placeholder="Barcode (optional)" value="${esc(sheet.barcode || '')}" />`
+            : ''
+        }
+        ${status ? `<p class="food-status">${esc(status)}</p>` : ''}
         <div id="food-results">
           ${
             matches.length

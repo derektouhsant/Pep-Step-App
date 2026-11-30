@@ -21,7 +21,7 @@ export function renderPrivacy({ fromApp = false } = {}) {
         </div>
       </header>
       <article class="privacy-body">
-        <p class="tiny">Effective November 25, 2026</p>
+        <p class="tiny">Effective November 30, 2026</p>
         <h1>Privacy policy</h1>
         <p>PepStep (<a href="https://pepstepguide.com" target="_blank" rel="noopener noreferrer">pepstepguide.com</a>) operates the PepStep app. PepStep is family-owned and veteran-owned.</p>
         <p>This policy covers the PepStep website, the iPhone app, and the Android app: Home, Diary, Workouts, and More. It is a log for meals, movement, and workouts. Questions go to <a href="mailto:support@pepstepguide.com">support@pepstepguide.com</a>.</p>
@@ -35,6 +35,7 @@ export function renderPrivacy({ fromApp = false } = {}) {
 
         <h2>Where it is stored</h2>
         <p>If you are not signed in, diary, goals, workouts, and plans stay on that device (the browser, the iPhone app, or the Android app). They are not sent to PepStep.</p>
+        <p>When you search foods, the words you type, and a barcode if you enter one, are sent to Supabase to look up the shared food catalog. That search is not saved as part of your diary. The catalog is a shared list, not your personal log.</p>
         <p>If you are signed in, those same logs are saved to your account and synced through Supabase so another signed-in device can load them. When you sign in, PepStep combines the logs already on the device with the logs in the account.</p>
         <p>Apple Health data stays on the iPhone either way. Health Connect data stays on the Android phone either way.</p>
 
@@ -64,7 +65,7 @@ export function renderPrivacy({ fromApp = false } = {}) {
         <p>PepStep is not directed at children under 13, and PepStep does not knowingly collect personal information from children under 13. If you believe a child has provided personal information, email <a href="mailto:support@pepstepguide.com">support@pepstepguide.com</a> and we will delete it.</p>
 
         <h2>Changes</h2>
-        <p>PepStep may update this policy. When that happens, the effective date on this page will change. This version is effective November 25, 2026.</p>
+        <p>PepStep may update this policy. When that happens, the effective date on this page will change. This version is effective November 30, 2026.</p>
 
         <h2>Contact</h2>
         <p>PepStep<br />pepstepguide.com<br /><a href="mailto:support@pepstepguide.com">support@pepstepguide.com</a></p>
