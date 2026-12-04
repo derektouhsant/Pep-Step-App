@@ -1,4 +1,5 @@
-import { esc, formatPrettyDate, round1 } from '../utils.js';
+import { esc, round1 } from '../utils.js';
+import { renderDateNav } from './dateNav.js';
 
 const MEALS = [
   { id: 'breakfast', name: 'Breakfast' },
@@ -103,11 +104,8 @@ export function renderDiary(state, ui, day) {
   }).join('');
 
   return `
-    <div class="date-nav">
-      <button class="icon-btn" data-act="date-prev" aria-label="Previous day" style="background:var(--navy)">${iconsMini('left')}</button>
-      <button class="date-label text-btn" data-act="date-today">${esc(formatPrettyDate(ui.date))}</button>
-      <button class="icon-btn" data-act="date-next" aria-label="Next day" style="background:var(--navy)">${iconsMini('right')}</button>
-    </div>
+    <div data-date-swipe>
+    ${renderDateNav(ui.date)}
 
     <section class="card">
       <div class="row">
@@ -129,14 +127,8 @@ export function renderDiary(state, ui, day) {
     </section>
 
     ${MEALS.map((meal) => mealCard(meal, day.meals[meal.id] || [])).join('')}
+    </div>
   `;
-}
-
-function iconsMini(dir) {
-  if (dir === 'left') {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 6l-6 6 6 6"/></svg>`;
-  }
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 6l6 6-6 6"/></svg>`;
 }
 
 export { MEALS };

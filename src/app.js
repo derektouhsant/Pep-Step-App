@@ -17,6 +17,7 @@ import { formatBout, isTreadmillBlock, splitDuration, treadmillBout } from './da
 import { mountWheels } from './wheels.js';
 import { loadState, saveState, getDay, emptyDay, defaultState, clearLocalState } from './storage.js';
 import { esc, uid, todayISO, addDays, num } from './utils.js';
+import { dateSwipeDelta, explicitWorkoutDay, workoutDay } from './workoutDay.js';
 import { icons } from './icons.js';
 import { renderDiary, MEALS, dayTotals, calorieProgress } from './views/diary.js';
 import { renderHome, firstEmptyMeal } from './views/home.js';
@@ -931,12 +932,14 @@ function syncHeaderOffset() {
   document.documentElement.style.setProperty('--header-offset', `${header.offsetHeight}px`);
 }
 
-function ensureWorkout() {
+function ensureWorkout(dayIso) {
   if (!state.activeWorkout) {
+    const day = explicitWorkoutDay(dayIso) || (ui.tab === 'workouts' ? ui.date : todayISO());
     state.activeWorkout = {
       id: uid(),
       name: 'Workout',
       startedAt: Date.now(),
+      day,
       exercises: [],
     };
     persist();
@@ -967,6 +970,7 @@ function addExerciseToWorkout(exerciseId) {
     name: ex.name,
     bodyPart: ex.bodyPart,
     log: ex.log || 'strength',
+    ...(ex.custom ? { custom: true } : {}),
     sets: setsForExercise(ex, prev),
   });
   persist();
@@ -1059,6 +1063,7 @@ function startProgramWorkout() {
     programDayName: slot.dayName,
     programGeneration: doc?.generation,
     startedAt: Date.now(),
+    day: todayISO(),
     exercises: sessionExercises(slot.exercises, state.lastSets),
   };
   persist();
@@ -1112,6 +1117,7 @@ function startPlan(planId) {
     name: plan.name,
     planId: plan.id,
     startedAt: Date.now(),
+    day: todayISO(),
     exercises: (Array.isArray(plan.exercises) ? plan.exercises : []).map((ex) => {
       const cat = findExercise(ex.exerciseId);
       const log = cat?.log || ex.log || (ex.bodyPart === 'cardio' ? 'duration' : 'strength');
@@ -1136,7 +1142,8 @@ function startPlan(planId) {
 function finishWorkout() {
   const w = state.activeWorkout;
   if (!w) return;
-  const finished = { ...w, finishedAt: Date.now() };
+  const day = workoutDay(w) || todayISO();
+  const finished = { ...w, finishedAt: Date.now(), day };
   for (const ex of w.exercises || []) {
     if (ex.log === 'treadmill' || isTreadmillBlock(ex)) {
       const bouts = (ex.sets || []).filter((s) => s && s.durationSec != null);
@@ -1148,7 +1155,7 @@ function finishWorkout() {
           incline: bout.incline,
           speed: bout.speed,
           durationSec: bout.durationSec,
-          date: ui.date,
+          date: day,
           at: Date.now(),
         };
       }
@@ -1159,7 +1166,7 @@ function finishWorkout() {
       state.lastSets[ex.exerciseId] = {
         weight: lastDone.weight,
         reps: lastDone.reps,
-        date: ui.date,
+        date: day,
       };
     }
   }
@@ -1172,6 +1179,7 @@ function finishWorkout() {
   state.activeWorkout = null;
   persist();
   ui.sheet = null;
+  ui.date = finished.day;
   ui.workoutView = 'home';
   if (advanced) ui.tab = 'home';
   toast(advanced ? 'Workout saved. Next session is queued.' : 'Workout saved');
@@ -1704,9 +1712,19 @@ function onClick(event) {
       applyWorkoutBack();
     },
     'start-workout'() {
-      ensureWorkout();
+      const requested = explicitWorkoutDay(btn.dataset.day) || (ui.tab === 'workouts' ? ui.date : todayISO());
+      if (state.activeWorkout && workoutDay(state.activeWorkout) !== requested) {
+        toast('Finish the workout in progress first');
+        ui.tab = 'workouts';
+        ui.workoutView = 'logger';
+        ui.sheet = null;
+        render();
+        return;
+      }
+      ensureWorkout(requested);
       ui.tab = 'workouts';
       ui.workoutView = 'logger';
+      ui.sheet = null;
       render();
     },
     'open-logger'() {
@@ -2531,7 +2549,45 @@ function onSheetTouchEnd(event) {
 }
 
 let edgeSwipe = null;
+let daySwipe = null;
 let swallowClick = false;
+
+function daySwipeEnabled() {
+  if (ui.screen !== 'app' || ui.sheet) return false;
+  if (ui.tab === 'diary') return true;
+  return ui.tab === 'workouts' && ui.workoutView === 'home';
+}
+
+function onDayPointerDown(event) {
+  daySwipe = null;
+  if (!daySwipeEnabled() || event.isPrimary === false) return;
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (event.clientX <= 28) return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target?.closest('[data-date-swipe]')) return;
+  if (target.closest('input, textarea, select, [data-wheel], .overlay')) return;
+  daySwipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+}
+
+function onDayPointerUp(event) {
+  if (!daySwipe || event.pointerId !== daySwipe.id) return;
+  const dx = event.clientX - daySwipe.x;
+  const dy = event.clientY - daySwipe.y;
+  daySwipe = null;
+  if (!daySwipeEnabled()) return;
+  const delta = dateSwipeDelta(dx, dy);
+  if (!delta) return;
+  swallowClick = true;
+  window.setTimeout(() => {
+    swallowClick = false;
+  }, 500);
+  ui.date = addDays(ui.date, delta);
+  render();
+}
+
+function onDayPointerCancel(event) {
+  if (daySwipe && event.pointerId === daySwipe.id) daySwipe = null;
+}
 
 function onEdgePointerDown(event) {
   if (event.pointerType === 'mouse' || event.isPrimary === false || event.clientX > 28) {
@@ -2590,6 +2646,9 @@ export function init() {
   document.addEventListener('pointerdown', onEdgePointerDown);
   document.addEventListener('pointerup', onEdgePointerUp);
   document.addEventListener('pointercancel', onEdgePointerCancel);
+  document.addEventListener('pointerdown', onDayPointerDown);
+  document.addEventListener('pointerup', onDayPointerUp);
+  document.addEventListener('pointercancel', onDayPointerCancel);
   if (!isNativeApp() && isPrivacyPath(window.location.pathname)) ui.screen = 'privacy';
   applySafeTop();
   listenForHardwareBack();

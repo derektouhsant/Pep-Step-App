@@ -1,7 +1,7 @@
 {
   "name": "pepstep-app",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "PepStep — Home, Diary, Workouts, and More. Put a Pep in Your Step.",
   "scripts": {
@@ -19,7 +19,8 @@
     "check-program": "node scripts/check-program.js",
     "check-custom": "node scripts/check-custom.js",
     "check-food-search": "node scripts/check-food-search.js",
-    "check-onboarding": "node scripts/check-onboarding.js"
+    "check-onboarding": "node scripts/check-onboarding.js",
+    "check-workout-day": "node scripts/check-workout-day.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",

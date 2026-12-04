@@ -1,12 +1,14 @@
 import { BODY_PARTS, bodyPartName, isCardio } from '../data/exercises.js';
 import { cleanName } from '../customItems.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderMineTag } from './customForm.js';
-import { isTreadmillBlock, workoutTreadmillLines } from '../data/treadmill.js';
+import { formatBout, formatClock, isTreadmillBlock, isTreadmillSet } from '../data/treadmill.js';
 import { healthBrand } from '../health/copy.js';
 import { formatMiles, visibleHealthWorkouts } from '../health/model.js';
 import { activeProgramPlan, isProgramPlan, programDoc, resolveToday } from '../program.js';
-import { esc, formatDuration, formatTime, todayISO } from '../utils.js';
+import { esc, formatDuration, formatPrettyDate, formatTime, todayISO } from '../utils.js';
+import { workoutDay, workoutsOnDay } from '../workoutDay.js';
 import { icons } from '../icons.js';
+import { renderDateNav } from './dateNav.js';
 import { renderTreadmillBlock } from './treadmill.js';
 import { renderPhasePills, renderTodayProgramCard } from './programCard.js';
 import { renderScreenBack, workoutBackLabel } from './workoutBack.js';
@@ -39,7 +41,7 @@ export function renderWorkouts(state, ui, catalog, extras = {}) {
   if (ui.workoutView === 'program') return renderProgram(state, ui);
   if (ui.workoutView === 'builder') return renderBuilder(ui);
   if (ui.workoutView === 'videos') return renderVideos(ui, catalog);
-  return renderHome(state, extras.health);
+  return renderHome(state, ui, catalog, extras.health);
 }
 
 function backBtn(ui) {
@@ -57,83 +59,196 @@ function healthDetail(workout) {
   return parts.join(' · ');
 }
 
-function historyEntries(state, health) {
-  const manual = (state.workoutHistory || []).map((workout) => ({
-    kind: 'manual',
-    at: workout.finishedAt || 0,
-    workout,
-  }));
-  const imported =
-    health?.supported && health.enabled
-      ? visibleHealthWorkouts(health.workouts, state).map((workout) => ({
-          kind: 'health',
-          at: workout.finishedAt || 0,
-          workout,
-        }))
-      : [];
-  const limit = imported.length ? 8 : 5;
-  return [...manual, ...imported].sort((a, b) => b.at - a.at).slice(0, limit);
+function setHasLog(set) {
+  if (!set || typeof set !== 'object') return false;
+  if (set.done) return true;
+  if (isTreadmillSet(set)) return true;
+  if (set.durationSec != null && set.durationSec !== '') return true;
+  if (set.distanceMeters != null && set.distanceMeters !== '') return true;
+  if (set.distance != null && set.distance !== '') return true;
+  if (set.weight != null && set.weight !== '') return true;
+  if (set.reps != null && set.reps !== '') return true;
+  return false;
 }
 
-function renderHistoryItem(entry, brand = 'Apple Health') {
-  if (entry.kind === 'health') {
-    const workout = entry.workout;
-    return `
-      <div class="history-item">
-        <div class="row">
-          <strong>${esc(workout.name || 'Workout')}</strong>
-          <span class="health-badge">${esc(brand)}</span>
-        </div>
-        <div class="muted">${new Date(workout.finishedAt).toLocaleDateString()} · ${esc(healthDetail(workout))}</div>
-      </div>`;
+function formatSetDetail(ex, set, catalog) {
+  const log = resolveLog(ex, catalog);
+  if (log === 'treadmill' || isTreadmillSet(set)) return formatBout(set);
+  const bits = [];
+  const cardio = log === 'duration';
+  if (cardio) {
+    if (set.reps != null && set.reps !== '') bits.push(`${set.reps} min`);
+    else if (set.durationSec != null && set.durationSec !== '') bits.push(formatClock(set.durationSec));
+    const miles = formatMiles(set.distanceMeters ?? set.distance);
+    if (miles) bits.push(miles);
+    if (set.weight != null && set.weight !== '') bits.push(`${set.weight} cal`);
+  } else {
+    const weight = set.weight != null && set.weight !== '' ? `${set.weight} lb` : '';
+    const reps = set.reps != null && set.reps !== '' ? `${set.reps} reps` : '';
+    if (weight && reps) bits.push(`${weight} × ${reps}`);
+    else if (weight) bits.push(weight);
+    else if (reps) bits.push(reps);
+    if (set.durationSec != null && set.durationSec !== '') bits.push(formatClock(set.durationSec));
+    const miles = formatMiles(set.distanceMeters ?? set.distance);
+    if (miles) bits.push(miles);
   }
-  const w = entry.workout;
-  return `
-    <div class="history-item">
-      <div class="row">
-        <strong>${esc(w.name || 'Workout')}</strong>
-        <span class="muted">${esc(formatDuration(w.finishedAt - w.startedAt))}</span>
-      </div>
-      <div class="muted">${new Date(w.finishedAt).toLocaleDateString()} · ${(w.exercises || []).length} exercises</div>
-      ${workoutTreadmillLines(w)
-        .map((line) => `<div class="history-detail">${esc(line)}</div>`)
-        .join('')}
-    </div>`;
+  if (!bits.length && set.done) return 'Done';
+  return bits.join(' · ');
 }
 
-function renderHome(state, health) {
-  const active = state.activeWorkout;
-  const recent = historyEntries(state, health);
-  const brand = healthBrand(health);
-  return `
-    <div class="stack">
-    ${
-      active
-        ? `<section class="card hero-card">
-            <div class="tiny">In progress</div>
-            <h2 style="margin:6px 0 4px;font-size:20px">${esc(active.name || 'Workout')}</h2>
-            ${active.programWeek ? `<p class="muted" style="margin:0">Week ${active.programWeek} of 16</p>` : ''}
-            <p class="muted">Started ${esc(formatTime(active.startedAt))} · ${(active.exercises || []).length} exercises${
-              workoutTreadmillLines(active).length
-                ? ` · ${esc(workoutTreadmillLines(active).join(' · '))}`
-                : ''
-            }</p>
-            <div class="grid-2" style="margin-top:12px">
-              <button class="steel-btn" data-act="open-logger">Resume workout</button>
-              <button class="steel-btn" data-act="finish-workout" style="background:transparent;border:1px solid rgba(255,255,255,.35)">Finish</button>
-            </div>
-          </section>`
-        : activeProgramPlan(state)
-          ? renderTodayProgramCard(activeProgramPlan(state), todayISO())
-          : `<section class="card hero-card">
-            <div class="tiny">Workouts</div>
-            <h2 style="margin:6px 0 4px;font-size:20px">Ready when you are</h2>
-            <p class="muted">One tap builds four months of movement at home. Bodyweight practice and treadmill time, three days on and one day of rest.</p>
-            <button class="cta-btn" data-act="build-program">Build my 4-month plan</button>
-            <button class="steel-btn" style="margin-top:8px;width:100%;background:transparent;border:1px solid rgba(255,255,255,.35)" data-act="start-workout">Start an empty workout</button>
-          </section>`
-    }
+function isCustomLoggedExercise(ex, customIds) {
+  return Boolean(ex?.custom) || Boolean(ex?.exerciseId && customIds.has(ex.exerciseId));
+}
 
+function renderLoggedExercises(workout, catalog, customIds) {
+  const exercises = workout?.exercises || [];
+  if (!exercises.length) {
+    return `<p class="muted" style="margin:8px 0 0">No exercises logged yet.</p>`;
+  }
+  return exercises
+    .map((ex) => {
+      const sets = (ex.sets || [])
+        .map((set, index) => ({ set, index }))
+        .filter(({ set }) => setHasLog(set));
+      const rows = sets.length
+        ? sets
+            .map(({ set, index }) => {
+              const detail = formatSetDetail(ex, set, catalog);
+              return `
+                <div class="logged-set">
+                  <span>Set ${index + 1}</span>
+                  <span>${esc(detail || '—')}</span>
+                </div>`;
+            })
+            .join('')
+        : `<p class="muted" style="margin:4px 0 0">No sets logged yet.</p>`;
+      return `
+        <div class="logged-exercise">
+          <div class="tiny">${esc(bodyPartName(ex.bodyPart))}</div>
+          <div class="food-name">${esc(ex.name || 'Exercise')}${isCustomLoggedExercise(ex, customIds) ? renderMineTag() : ''}</div>
+          ${ex.target ? `<div class="food-meta">Target ${esc(ex.target)}</div>` : ''}
+          ${rows}
+        </div>`;
+    })
+    .join('');
+}
+
+function sessionWhen(workout, live) {
+  const started = workout.startedAt ? formatTime(workout.startedAt) : '';
+  const finished = workout.finishedAt ? formatTime(workout.finishedAt) : '';
+  const duration =
+    workout.finishedAt && workout.startedAt ? formatDuration(workout.finishedAt - workout.startedAt) : '';
+  if (live) return started ? `Started ${started}` : 'In progress';
+  const bits = [finished || started, duration].filter(Boolean);
+  return bits.join(' · ');
+}
+
+function renderManualEntry(entry, catalog, customIds) {
+  const workout = entry.workout;
+  const count = (workout.exercises || []).length;
+  return `
+    <section class="card logged-workout">
+      <div class="row">
+        <div>
+          <div class="tiny">${entry.live ? 'In progress' : 'Workout'}</div>
+          <div class="meal-title">${esc(workout.name || 'Workout')}</div>
+        </div>
+        ${entry.live ? '<span class="badge">Live</span>' : ''}
+      </div>
+      ${workout.programWeek ? `<p class="muted" style="margin:6px 0 0">Week ${esc(workout.programWeek)} of 16</p>` : ''}
+      <p class="muted" style="margin:6px 0 0">${esc(sessionWhen(workout, entry.live))}${
+        count ? ` · ${count} ${count === 1 ? 'exercise' : 'exercises'}` : ''
+      }</p>
+      ${renderLoggedExercises(workout, catalog, customIds)}
+      ${
+        entry.live
+          ? `<button class="primary-btn" style="margin-top:12px" data-act="open-logger">Resume workout</button>
+             <button class="text-btn" style="width:100%;margin-top:8px" data-act="finish-workout">Finish</button>`
+          : ''
+      }
+    </section>`;
+}
+
+function renderHealthEntry(entry, brand) {
+  const workout = entry.workout;
+  return `
+    <section class="card logged-workout">
+      <div class="row">
+        <div class="meal-title">${esc(workout.name || 'Workout')}</div>
+        <span class="health-badge">${esc(brand)}</span>
+      </div>
+      <p class="muted" style="margin:6px 0 0">${esc(formatTime(workout.finishedAt))} · ${esc(healthDetail(workout))}</p>
+    </section>`;
+}
+
+function renderEmptyDay(iso) {
+  const today = iso === todayISO();
+  return `
+    <section class="card day-empty">
+      <div class="meal-title">${today ? 'Nothing logged today' : 'Nothing logged this day'}</div>
+      <p class="muted">When you log a workout, each exercise and set shows up here.</p>
+      <button class="primary-btn" data-act="start-workout" data-day="${esc(iso)}">Log a workout</button>
+    </section>`;
+}
+
+function renderActiveElsewhere(active) {
+  const day = workoutDay(active);
+  return `
+    <section class="card">
+      <div class="row">
+        <div>
+          <div class="tiny">In progress</div>
+          <div class="meal-title">${esc(active.name || 'Workout')}</div>
+        </div>
+        <button class="text-btn" data-act="open-logger">Resume workout</button>
+      </div>
+      <p class="muted" style="margin:6px 0 0">Started ${day ? esc(formatPrettyDate(day)) : 'another day'}. Finish it before logging another.</p>
+    </section>`;
+}
+
+function renderReadyHero(iso) {
+  return `
+    <section class="card hero-card">
+      <div class="tiny">Workouts</div>
+      <h2 style="margin:6px 0 4px;font-size:20px">Ready when you are</h2>
+      <p class="muted">One tap builds four months of movement at home. Bodyweight practice and treadmill time, three days on and one day of rest.</p>
+      <button class="cta-btn" data-act="build-program">Build my 4-month plan</button>
+      <button class="steel-btn" style="margin-top:8px;width:100%;background:transparent;border:1px solid rgba(255,255,255,.35)" data-act="start-workout" data-day="${esc(iso)}">Start an empty workout</button>
+    </section>`;
+}
+
+function renderHome(state, ui, catalog, health) {
+  const iso = ui?.date || todayISO();
+  const brand = healthBrand(health);
+  const imported = health?.supported && health.enabled ? visibleHealthWorkouts(health.workouts, state) : [];
+  const entries = workoutsOnDay(state, iso, imported);
+  const active = state.activeWorkout;
+  const activeDay = active ? workoutDay(active) : '';
+  const today = todayISO();
+  const program = !active && iso === today ? activeProgramPlan(state) : null;
+  const customIds = new Set((state.customExercises || []).map((item) => item.id));
+  const readyHero = !active && !program && iso === today && !entries.length;
+  const cards = entries
+    .map((entry) =>
+      entry.kind === 'health' ? renderHealthEntry(entry, brand) : renderManualEntry(entry, catalog, customIds)
+    )
+    .join('');
+  const canLogAnother = !active || activeDay !== iso;
+  const another =
+    entries.length && canLogAnother
+      ? `<button class="add-food" data-act="start-workout" data-day="${esc(iso)}">+ Log a workout</button>`
+      : '';
+
+  return `
+    <div data-date-swipe>
+    <div class="stack">
+    ${renderDateNav(iso)}
+    ${active && activeDay !== iso ? renderActiveElsewhere(active) : ''}
+    ${program ? renderTodayProgramCard(program, today) : ''}
+    ${readyHero ? renderReadyHero(iso) : ''}
+    ${cards}
+    ${!entries.length && !readyHero ? renderEmptyDay(iso) : ''}
+    ${another}
     <div class="grid-2">
       <button class="tile" data-act="open-browse">
         <h3>Browse exercises</h3>
@@ -152,15 +267,7 @@ function renderHome(state, health) {
         <p>Every body part, then save</p>
       </button>
     </div>
-
-    <section class="card">
-      <div class="tiny">History</div>
-      ${
-        recent.length
-          ? recent.map((entry) => renderHistoryItem(entry, brand)).join('')
-          : `<p class="muted" style="margin:8px 0 0">Finished workouts will show up here.</p>`
-      }
-    </section>
+    </div>
     </div>
   `;
 }
