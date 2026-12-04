@@ -255,6 +255,35 @@ Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the Vercel project envir
 
 The privacy policy is a public page at `/privacy` (https://pep-step-app.vercel.app/privacy). It loads without sign-in. `vercel.json` rewrites that path to the app so the Vite build can render it. The More tab and the sign-in form link to it. Inside the iPhone and Android apps the link opens the same page in the web view. Health Connect’s permission screen uses that URL as its privacy rationale.
 
+## AI chat log (preview)
+
+Home has **Tell PepStep**. Type or speak a meal or a workout. A clean parse is saved for the current day, with Undo. A shaky parse (no catalog match, an unclear amount, or a calorie guess that is far from the catalog) asks for one Confirm or Edit before it writes.
+
+Nutrition numbers come from the food catalog (the bundled list, then Supabase search when it is configured). The model, when it is connected, only reads the sentence into foods, amounts, and exercises. A model calorie estimate is used only when nothing in the catalog matches, and it is marked estimated.
+
+The website preview uses the browser Web Speech API for the mic. iPhone and Android should use on-device speech (`@capacitor-community/speech-recognition`) so audio is not uploaded. The same text then goes through this parser.
+
+Signed out, parsing stays on the device (`VITE_AI_PARSER` unset or `mock`). Signed in, the app calls the `ai-parse` Edge Function. If that function is missing or has no key, the device parser is used and the screen says so. Set `VITE_AI_PARSER=edge` only when the function must be required.
+
+The correctness log is `supabase/migrations/007_ai_log_events.sql`. Paste it into the Supabase SQL editor after review. Do not run it from the app. Until it exists, events stay on the device and logging still works.
+
+Deploy the function and set the secret (the key never goes in Vite):
+
+```bash
+supabase login
+supabase link --project-ref akqnvwseibrhnehsojgm
+supabase functions deploy ai-parse --project-ref akqnvwseibrhnehsojgm
+supabase secrets set AI_PROVIDER=openai AI_API_KEY=your-key --project-ref akqnvwseibrhnehsojgm
+```
+
+`AI_PROVIDER` may be `openai` (default, `gpt-4o-mini`), `anthropic` (`claude-haiku-4-5`), or `google` (`gemini-2.5-flash`). `AI_MODEL` overrides the model. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` are accepted in place of `AI_API_KEY`.
+
+The function refuses medication, peptide, and GLP-1 dosing, drug comparisons, and medical claims, and redirects to meals and movement.
+
+```bash
+npm run check-ai
+```
+
 ## Stack
 
 Vite + vanilla HTML/CSS/JS, wrapped for iPhone and Android with Capacitor 8. Navy / light-blue PepStep palette. No orange or green accents. Optional Supabase Auth (email and password, or an email sign-in link) and Postgres tables for sync. Apple Health and Health Connect are read-only and stay on device.

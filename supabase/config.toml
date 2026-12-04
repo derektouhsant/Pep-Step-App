@@ -1,0 +1,6 @@
+# Edge Function gateway settings.
+# PepStep schema changes are the SQL files in supabase/migrations.
+# Paste those into the SQL editor. This file does not link a project.
+
+[functions.ai-parse]
+verify_jwt = true

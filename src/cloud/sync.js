@@ -12,6 +12,7 @@ import { DELETE_ACCOUNT_NOT_INSTALLED, isDeleteAccountMissing } from './deleteAc
 import { friendlyAuthError, validEmail } from './passwordRules.js';
 import { loadProfile, saveProfile } from './profile.js';
 import { getSupabase, isCloudConfigured } from './supabase.js';
+import { isMissingAiLogTable } from '../ai/aiLog.js';
 import { mergeStates } from './merge.js';
 
 export const NATIVE_AUTH_REDIRECT = 'pepstep://auth/callback';
@@ -385,10 +386,11 @@ export async function clearCloudData() {
   const supabase = getSupabase();
   const userId = syncInfo.user?.id;
   if (!supabase || !userId) return;
-  const tables = ['diary_days', 'custom_foods', 'custom_exercises', 'workout_sessions', 'workout_plans', 'profiles'];
+  const tables = ['diary_days', 'custom_foods', 'custom_exercises', 'workout_sessions', 'workout_plans', 'ai_log_events', 'profiles'];
   for (const table of tables) {
     const { error } = await supabase.from(table).delete().eq('user_id', userId);
     if (table === 'custom_exercises' && noteCustomExerciseTable(error)) continue;
+    if (table === 'ai_log_events' && isMissingAiLogTable(error)) continue;
     throwIfError(error, `Could not clear ${table}`);
   }
 }

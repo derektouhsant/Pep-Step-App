@@ -64,6 +64,20 @@ export function renderEnergyBlock(totals, goals) {
   `;
 }
 
+function foodMeta(item) {
+  const servings = Number(item.servings) || 0;
+  const bits = [
+    `${item.servings} × ${item.serving}`,
+    `C ${round1(item.carbs * servings)}`,
+    `P ${round1(item.protein * servings)}`,
+    `F ${round1(item.fat * servings)}`,
+  ];
+  if (Number(item.fiber) > 0) bits.push(`Fiber ${round1(item.fiber * servings)}g`);
+  if (Number(item.sugar) > 0) bits.push(`Sugar ${round1(item.sugar * servings)}g`);
+  if (item.estimated) bits.push('estimated');
+  return bits.join(' · ');
+}
+
 function mealCard(meal, items) {
   const cals = items.reduce((n, i) => n + i.calories * (Number(i.servings) || 0), 0);
   const rows = items.length
@@ -73,7 +87,7 @@ function mealCard(meal, items) {
       <div class="food-item">
         <button class="linkish" data-act="edit-entry" data-meal="${meal.id}" data-id="${esc(item.id)}">
           <div class="food-name">${esc(item.name)}</div>
-          <div class="food-meta">${esc(item.servings)} × ${esc(item.serving)} · C ${round1(item.carbs * item.servings)} · P ${round1(item.protein * item.servings)} · F ${round1(item.fat * item.servings)}</div>
+          <div class="food-meta">${esc(foodMeta(item))}</div>
         </button>
         <div class="food-cals">${Math.round(item.calories * item.servings)}</div>
       </div>`

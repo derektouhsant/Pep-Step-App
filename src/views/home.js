@@ -339,6 +339,12 @@ export function renderHome(state, extras = {}) {
       <p class="muted">Longevity is Movement.</p>
     </div>
 
+    <button type="button" class="ai-launch" data-act="open-ai-chat">
+      <span class="ai-launch-kicker">Log in one sentence</span>
+      <span class="ai-launch-title">Tell PepStep what you ate or how you trained</span>
+      <span class="ai-launch-meta">Type or tap the mic</span>
+    </button>
+
     <section class="card">
       <div class="row">
         <span class="tiny">Nutrition</span>
