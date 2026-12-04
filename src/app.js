@@ -25,6 +25,7 @@ import {
   activeProgramPlan,
   advanceProgram,
   buildProgramPlan,
+  isProgramPlan,
   programDoc,
   resolveToday,
   sessionExercises,
@@ -34,11 +35,21 @@ import { renderMore, renderInstallTip } from './views/more.js';
 import { renderOnboarding, renderOnboardingWait } from './views/onboarding.js';
 import {
   ONBOARDING_FLOW,
+  ageError,
+  applyBodySize,
   buildOnboarding,
   cloneAnswers,
+  heightError,
   isOnboardingSettled,
   onboardingGate,
+  readHeightCm,
+  readWeightKg,
+  switchUnits,
+  toggleSkipMove,
+  weightError,
+  withEstimate,
 } from './onboarding.js';
+import { buildPersonalizedPlan } from './planBuild.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
 import { isGhostSheetDismiss } from './sheetTap.js';
@@ -83,8 +94,9 @@ const ui = {
   onboardStep: 0,
   onboardDraft: null,
   onboardForce: false,
-  onboardEdit: false,
+  onboardEdit: '',
   onboardPanel: '',
+  onboardPlan: null,
   onboardNotice: '',
   onboardSending: false,
   onboardSent: false,
@@ -529,7 +541,8 @@ function resetOnboardUi() {
   ui.onboardStep = 0;
   ui.onboardDraft = null;
   ui.onboardForce = false;
-  ui.onboardEdit = false;
+  ui.onboardEdit = '';
+  ui.onboardPlan = null;
   ui.onboardPanel = '';
   ui.onboardNotice = '';
   ui.onboardSending = false;
@@ -544,7 +557,8 @@ function ensureOnboardDraft() {
 
 function closeOnboarding({ home = false } = {}) {
   ui.onboardForce = false;
-  ui.onboardEdit = false;
+  ui.onboardEdit = '';
+  ui.onboardPlan = null;
   ui.onboardStep = 0;
   ui.onboardPanel = '';
   ui.onboardNotice = '';
@@ -555,9 +569,56 @@ function closeOnboarding({ home = false } = {}) {
   if (home) ui.tab = 'home';
 }
 
-function finishOnboarding(status, { home = true } = {}) {
-  state.onboarding = buildOnboarding(status, ensureOnboardDraft());
+function stepIndex(id) {
+  return ONBOARDING_FLOW.findIndex((step) => step.id === id);
+}
+
+function goToStep(id) {
+  ui.onboardPanel = '';
+  ui.onboardNotice = '';
+  ui.onboardStep = Math.max(0, stepIndex(id));
+  if (id === 'preview') ui.onboardPlan = buildPersonalizedPlan(ensureOnboardDraft(), { startDate: todayISO() });
+}
+
+function captureOnboardFields() {
+  const draft = ensureOnboardDraft();
+  const age = val('onboard-age');
+  const feet = val('height-ft');
+  const inches = val('height-in');
+  const cm = val('height-cm');
+  const weight = val('onboard-weight');
+  if (age) draft.age = Number(age);
+  else if (document.querySelector('[data-keep="onboard-age"]')) draft.age = null;
+  if (feet !== '') draft.heightFeet = feet;
+  if (inches !== '') draft.heightInches = inches;
+  if (cm !== '') draft.heightCmText = cm;
+  if (weight !== '') draft.weightText = weight;
+  return draft;
+}
+
+function sizedDraft() {
+  return applyBodySize(captureOnboardFields());
+}
+
+function rememberEstimate(draft) {
+  const next = withEstimate(draft);
+  ui.onboardDraft = next;
+  return next;
+}
+
+function installPlan(answers) {
+  const plan = buildPersonalizedPlan(answers, { startDate: todayISO() });
+  state.plans = [plan, ...(state.plans || []).filter((item) => !isProgramPlan(item))];
+  return plan;
+}
+
+function finishOnboarding(status, { home = true, tab = '' } = {}) {
+  const draft = rememberEstimate(ensureOnboardDraft());
+  if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
+  if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
+  state.onboarding = buildOnboarding(status, draft);
   closeOnboarding({ home });
+  if (tab) ui.tab = tab;
   persist();
 }
 
@@ -576,16 +637,65 @@ function signupStepIndex() {
 
 function advanceOnboarding() {
   const step = currentOnboardStep();
-  if (ui.onboardEdit && step.id === 'units') {
-    finishOnboarding('completed', { home: false });
-    ui.tab = 'more';
+  const draft = rememberEstimate(ensureOnboardDraft());
+  ui.onboardNotice = '';
+  if (step.id === 'age') {
+    const message = ageError(draft.age);
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+  }
+  if (step.id === 'height') {
+    const message = heightError(readHeightCm(draft));
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+    ui.onboardDraft = { ...draft, heightCm: readHeightCm(draft) };
+  }
+  if (step.id === 'weight') {
+    const message = weightError(readWeightKg(draft));
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+    ui.onboardDraft = { ...draft, weightKg: readWeightKg(draft) };
+  }
+  if (step.id === 'sex' && !draft.sex) return;
+  if (step.id === 'activity' && !draft.activity) return;
+  if (step.id === 'exercise' && !draft.exerciseDays) return;
+  if (step.id === 'goal' && !draft.goal) return;
+  if (step.id === 'goal' && draft.goal === 'maintain') {
+    rememberEstimate(ui.onboardDraft);
+    goToStep('target');
+    return;
+  }
+  if (step.id === 'pace' && draft.pace == null) return;
+  if (step.id === 'target') {
+    rememberEstimate(ui.onboardDraft);
+    if (ui.onboardEdit === 'calories') {
+      finishOnboarding('completed', { home: false, tab: 'more' });
+      return;
+    }
+    goToStep('plan-offer');
+    return;
+  }
+  if (step.id === 'preview') {
+    if (ui.onboardEdit === 'plan') {
+      finishOnboarding('completed', { home: false, tab: 'more' });
+      return;
+    }
+    goToStep('signup');
     return;
   }
   if (step.id === 'signup') {
-    finishOnboarding('skipped', { home: true });
+    finishOnboarding(draft.calorieTarget ? 'completed' : 'skipped', { home: true });
     return;
   }
-  if (ui.onboardStep < ONBOARDING_FLOW.length - 1) ui.onboardStep += 1;
+  const order = ONBOARDING_FLOW.map((item) => item.id);
+  const next = order[order.indexOf(step.id) + 1];
+  if (next) goToStep(next);
 }
 
 function stepOnboardingBack() {
@@ -597,6 +707,21 @@ function stepOnboardingBack() {
     return true;
   }
   if (ui.onboardStep > 0) {
+    const step = currentOnboardStep();
+    const draft = ensureOnboardDraft();
+    if (step.id === 'target' && draft.goal === 'maintain') {
+      goToStep('goal');
+      return true;
+    }
+    if (step.id === 'signup' && draft.wantPlan !== 'yes') {
+      goToStep('plan-offer');
+      return true;
+    }
+    if (step.id === 'train-goal') {
+      if (ui.onboardEdit === 'plan') return false;
+      goToStep('plan-offer');
+      return true;
+    }
     ui.onboardStep -= 1;
     return true;
   }
@@ -613,9 +738,10 @@ async function submitOnboardAuth(intent) {
   render();
   try {
     await sendMagicLink(email);
-    const draft = ensureOnboardDraft();
-    const answered = Boolean(draft.firstName || draft.goal || draft.daysPerWeek || draft.units);
-    state.onboarding = buildOnboarding(intent === 'signup' || answered ? 'completed' : 'skipped', draft);
+    const draft = rememberEstimate(ensureOnboardDraft());
+    if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
+    if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
+    state.onboarding = buildOnboarding(draft.calorieTarget || intent === 'signup' ? 'completed' : 'skipped', draft);
     persist();
     ui.onboardSent = true;
     ui.onboardForce = true;
@@ -658,6 +784,8 @@ export function render() {
       sent: ui.onboardSent,
       email: ui.authEmail,
       edit: ui.onboardEdit,
+      plan: ui.onboardPlan,
+      startDate: todayISO(),
     });
     return;
   }
@@ -1123,7 +1251,14 @@ function dismissSheet() {
 function stepBack() {
   if (ui.sheet?.busy) return true;
   if (onboardingMode() === 'flow') {
-    if (!stepOnboardingBack()) return false;
+    if (!stepOnboardingBack()) {
+      if (ui.onboardEdit) {
+        closeOnboarding();
+        render();
+        return true;
+      }
+      return false;
+    }
     render();
     return true;
   }
@@ -1663,10 +1798,24 @@ function onClick(event) {
     },
     'edit-onboarding'() {
       ui.onboardForce = true;
-      ui.onboardEdit = true;
-      ui.onboardStep = 1;
+      ui.onboardEdit = 'calories';
+      ui.onboardStep = stepIndex('age');
       ui.onboardPanel = '';
+      ui.onboardPlan = null;
       ui.onboardDraft = cloneAnswers(state.onboarding?.answers);
+      ui.onboardNotice = '';
+      ui.onboardSending = false;
+      ui.onboardSent = false;
+      ui.sheet = null;
+      render();
+    },
+    'rebuild-plan'() {
+      ui.onboardForce = true;
+      ui.onboardEdit = 'plan';
+      ui.onboardStep = stepIndex('train-goal');
+      ui.onboardPanel = '';
+      ui.onboardPlan = null;
+      ui.onboardDraft = { ...cloneAnswers(state.onboarding?.answers), wantPlan: 'yes' };
       ui.onboardNotice = '';
       ui.onboardSending = false;
       ui.onboardSent = false;
@@ -1679,19 +1828,24 @@ function onClick(event) {
     },
     'onboard-skip'() {
       latchOnboarding();
+      const step = currentOnboardStep();
+      const planSteps = ['train-goal', 'experience', 'plan-days', 'session', 'equipment', 'cardio', 'skip-moves'];
+      if (planSteps.includes(step.id)) {
+        advanceOnboarding();
+        render();
+        return;
+      }
       if (ui.onboardEdit) {
         closeOnboarding();
         render();
         return;
       }
-      const step = currentOnboardStep();
-      if (ui.onboardPanel === 'signin' || step.id === 'signup' || step.id === 'choice') {
-        finishOnboarding(isOnboardingSettled(state.onboarding) ? state.onboarding.status : 'skipped', { home: true });
-        render();
-        return;
-      }
-      ui.onboardPanel = '';
-      ui.onboardStep = signupStepIndex();
+      finishOnboarding(isOnboardingSettled(state.onboarding) ? state.onboarding.status : 'skipped', { home: true });
+      render();
+    },
+    'onboard-leave'() {
+      latchOnboarding();
+      finishOnboarding(ensureOnboardDraft().calorieTarget ? 'completed' : 'skipped', { home: true });
       render();
     },
     'onboard-new'() {
@@ -1699,7 +1853,7 @@ function onClick(event) {
       ui.onboardPanel = '';
       ui.onboardSent = false;
       ui.onboardNotice = '';
-      ui.onboardStep = ui.onboardEdit ? 1 : 1;
+      ui.onboardStep = stepIndex('age');
       render();
     },
     'onboard-go-signin'() {
@@ -1711,21 +1865,47 @@ function onClick(event) {
     },
     'onboard-next'() {
       latchOnboarding();
-      const step = currentOnboardStep();
-      if (step.kind === 'text') ensureOnboardDraft().firstName = val('onboard-name');
       advanceOnboarding();
+      render();
+    },
+    'onboard-units'() {
+      latchOnboarding();
+      ui.onboardDraft = switchUnits(captureOnboardFields(), btn.dataset.unit);
+      render();
+    },
+    'onboard-plan'() {
+      latchOnboarding();
+      const draft = ensureOnboardDraft();
+      draft.wantPlan = btn.dataset.id === 'yes' ? 'yes' : 'no';
+      ui.onboardDraft = draft;
+      goToStep(draft.wantPlan === 'yes' ? 'train-goal' : 'signup');
+      render();
+    },
+    'onboard-skip-move'() {
+      latchOnboarding();
+      const draft = ensureOnboardDraft();
+      draft.skipMoves = toggleSkipMove(draft.skipMoves, btn.dataset.id);
+      ui.onboardDraft = draft;
       render();
     },
     'onboard-option'() {
       latchOnboarding();
       const step = currentOnboardStep();
-      if (!step?.field) return;
       const draft = ensureOnboardDraft();
       const id = btn.dataset.id;
-      if (step.field === 'daysPerWeek') draft.daysPerWeek = Number(id);
-      else draft[step.field] = id;
+      if (step.id === 'sex') draft.sex = id;
+      else if (step.id === 'activity') draft.activity = id;
+      else if (step.id === 'exercise') draft.exerciseDays = id;
+      else if (step.id === 'goal') draft.goal = id;
+      else if (step.id === 'pace') draft.pace = Number(id);
+      else if (step.id === 'train-goal') draft.trainGoal = id;
+      else if (step.id === 'experience') draft.experience = id;
+      else if (step.id === 'plan-days') draft.planDays = Number(id);
+      else if (step.id === 'session') draft.sessionMinutes = Number(id);
+      else if (step.id === 'equipment') draft.equipment = id;
+      else if (step.id === 'cardio') draft.cardio = id;
       ui.onboardDraft = draft;
-      if (!ui.onboardEdit) advanceOnboarding();
+      advanceOnboarding();
       render();
     },
     'onboard-enter'() {
@@ -1980,8 +2160,8 @@ function onInput(event) {
     ui.authEmail = el.value;
     return;
   }
-  if (act === 'onboard-name') {
-    ensureOnboardDraft().firstName = el.value;
+  if (act === 'onboard-age' || act === 'onboard-ft' || act === 'onboard-in' || act === 'onboard-cm' || act === 'onboard-weight') {
+    captureOnboardFields();
     return;
   }
   if (act === 'set-field') {

@@ -1831,6 +1831,65 @@ li,
   text-align: center;
 }
 
+.unit-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+
+.unit-toggle button {
+  border: 2px solid var(--line);
+  background: var(--white);
+  color: var(--navy);
+  border-radius: 999px;
+  padding: 10px 8px;
+  font-weight: 800;
+}
+
+.unit-toggle button.on {
+  background: var(--navy);
+  color: var(--white);
+  border-color: var(--navy);
+}
+
+.split-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.onboard-kcal {
+  margin: 18px 0 8px;
+  font-family: var(--display);
+  font-size: 40px;
+  line-height: 1;
+  color: var(--navy);
+}
+
+.plan-preview {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.plan-preview li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-preview strong {
+  display: block;
+  color: var(--navy);
+}
+
+.plan-preview span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .onboard .primary-btn:focus-visible,
 .onboard-secondary:focus-visible,
 .onboard-option:focus-visible,

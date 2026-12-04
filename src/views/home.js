@@ -13,12 +13,14 @@ import { workoutTreadmillLines } from '../data/treadmill.js';
 import { isHealthConnect } from '../health/copy.js';
 import { formatMiles, visibleHealthWorkouts } from '../health/model.js';
 import { dayTotals, MEALS, renderEnergyBlock } from './diary.js';
-import { homeGreeting, homePersonalLine, planSuggestion, weekCountLabel, weeklyTarget } from '../onboarding.js';
 import { activeProgramPlan } from '../program.js';
 import { renderTodayProgramCard } from './programCard.js';
 
-function greeting(state) {
-  return homeGreeting(state?.onboarding);
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
 }
 
 function viewDay(state, iso) {
@@ -153,19 +155,14 @@ function workoutCard(state, today) {
   const program = activeProgramPlan(state);
   if (program) return renderTodayProgramCard(program, today);
 
-  const suggestion = planSuggestion(state.onboarding);
   return `
-    <section class="card" ${suggestion ? 'data-plan-suggestion' : ''}>
+    <section class="card">
       <div class="row">
-        <div class="tiny">${suggestion ? 'Suggested for you' : 'Workouts'}</div>
+        <div class="tiny">Workouts</div>
         <span class="status-pill ${status.kind}">${esc(status.label)}</span>
       </div>
       <h3 class="home-card-title">Build a 16-week plan</h3>
-      <p class="muted">${
-        suggestion
-          ? esc(suggestion)
-          : 'One tap builds four months of movement at home. Bodyweight practice and treadmill time, three days on and one day of rest.'
-      }</p>
+      <p class="muted">One tap builds four months of movement at home. Bodyweight practice and treadmill time, three days on and one day of rest.</p>
       <button class="cta-btn" data-act="build-program">Build my 4-month plan</button>
       <p class="muted" style="margin:12px 0 0">${lastLine}</p>
       <button class="text-btn" style="width:100%;margin-top:8px" data-act="start-workout">Start an empty workout</button>
@@ -288,23 +285,21 @@ function weekCard(state, today, extraDays) {
   const days = lastSevenDays(today);
   const activeCount = days.filter((iso) => isActiveDay(state, iso, extraDays)).length;
   const streak = movementStreak(state, today, extraDays);
-  const target = weeklyTarget(state.onboarding);
   const streakLine =
     streak > 0
       ? `${streak} day${streak === 1 ? '' : 's'} in a row`
       : 'Log a meal or a session to start a streak';
-  const targetLine = target ? `Weekly target: ${target === 6 ? '6 or more' : target} days.` : '';
 
   return `
-    <section class="card" ${target ? 'data-week-target' : ''}>
+    <section class="card">
       <div class="row">
         <div>
           <div class="tiny">This week</div>
           <div class="meal-title">Movement glance</div>
         </div>
-        <div class="cup-count" style="margin:0">${esc(weekCountLabel(state.onboarding, activeCount))}</div>
+        <div class="cup-count" style="margin:0">${activeCount}/7 days</div>
       </div>
-      <p class="muted" style="margin:6px 0 0">${esc(targetLine ? `${targetLine} ${streakLine}` : streakLine)}</p>
+      <p class="muted" style="margin:6px 0 0">${esc(streakLine)}</p>
       <div class="week-row">
         ${days
           .map((iso) => {
@@ -333,14 +328,12 @@ export function renderHome(state, extras = {}) {
   const imported = health?.supported && health.enabled ? visibleHealthWorkouts(health.workouts, state) : [];
   const todayImported = imported.filter((workout) => workout.finishedAt && isoFromTs(workout.finishedAt) === today);
   const extraDays = healthDaySet(imported);
-  const personal = homePersonalLine(state.onboarding);
 
   return `
     <div class="home-hello">
-      <div class="tiny">${esc(greeting(state))}</div>
+      <div class="tiny">${esc(greeting())}</div>
       <h2>${esc(formatFullDate(today))}</h2>
       <p class="muted">Longevity is Movement.</p>
-      ${personal ? `<p class="home-personal" data-home-personal>${esc(personal)}</p>` : ''}
     </div>
 
     <section class="card">

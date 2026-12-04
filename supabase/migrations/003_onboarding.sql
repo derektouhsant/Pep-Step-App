@@ -1,4 +1,4 @@
--- Optional starter answers on the existing profile row.
+-- Optional calorie estimate and training preferences on the existing profile row.
 -- Run in the Supabase SQL editor (Dashboard → SQL → New query) after
 -- 001_pepstep_sync.sql. Safe to run more than once.
 --
@@ -14,6 +14,6 @@ alter table public.profiles
   add column if not exists onboarding jsonb;
 
 comment on column public.profiles.onboarding is
-  'Optional starter answers (movement goal, experience, days per week, exercise comfort). Not medical information.';
+  'Optional calorie estimate and training preferences. Not medical information.';
 
 notify pgrst, 'reload schema';

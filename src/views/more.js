@@ -1,6 +1,6 @@
 import { FOOD_DATA_CREDIT } from '../data/foodSearch.js';
 import { isHealthConnect } from '../health/copy.js';
-import { setupSummary } from '../onboarding.js';
+import { calorieSummary } from '../onboarding.js';
 import { esc } from '../utils.js';
 
 export function renderInstallTip({ compact = false } = {}) {
@@ -117,10 +117,12 @@ export function renderAccount(cloud, ui, privacyHref = '/privacy') {
 
 function renderTrainingSetup(state) {
   return `
-    <section class="card" data-training-setup>
-      <div class="tiny">Training setup</div>
-      <p class="disclaimer">${esc(setupSummary(state?.onboarding))}</p>
-      <button type="button" class="steel-btn" style="width:100%;margin-top:12px" data-act="edit-onboarding">Edit starter answers</button>
+    <section class="card" data-calorie-setup>
+      <div class="tiny">Daily calorie goal</div>
+      <p class="disclaimer">${esc(calorieSummary(state?.onboarding, state?.goals))}</p>
+      <p class="disclaimer">Estimates only, not medical advice.</p>
+      <button type="button" class="steel-btn" style="width:100%;margin-top:12px" data-act="edit-onboarding">Recalculate</button>
+      <button type="button" class="text-btn" style="width:100%;margin-top:8px" data-act="rebuild-plan">Rebuild my plan</button>
     </section>
   `;
 }

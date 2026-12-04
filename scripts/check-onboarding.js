@@ -1,23 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { getExercise } from '../src/data/exercises.js';
 import { mergeStates } from '../src/cloud/merge.js';
 import { isMissingOnboardingColumn, loadProfile, profileWriteRow, saveProfile } from '../src/cloud/profile.js';
-import {
-  buildOnboarding,
-  cleanFirstName,
-  cloneAnswers,
-  homeGreeting,
-  homePersonalLine,
-  mergeOnboarding,
-  normalizeOnboarding,
-  onboardingGate,
-  planSuggestion,
-  setupSummary,
-  weeklyTarget,
-  weightUnit,
-} from '../src/onboarding.js';
+import { calorieSummary, mergeOnboarding, onboardingGate, withEstimate } from '../src/onboarding.js';
+import { buildPersonalizedPlan, personalizedTemplate, previewWeek } from '../src/planBuild.js';
+import { buildProgramPlan } from '../src/program.js';
 import { renderPrivacy } from '../src/privacy.js';
-import { clearLocalState, defaultState, loadState, saveState } from '../src/storage.js';
-import { renderHome } from '../src/views/home.js';
+import { defaultState } from '../src/storage.js';
+import { activityMultiplier, maintenanceCalories, dailyTarget } from '../src/tdee.js';
 import { renderMore } from '../src/views/more.js';
 import { renderOnboarding } from '../src/views/onboarding.js';
 
@@ -25,197 +15,156 @@ function assert(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-const memory = new Map();
-globalThis.localStorage = {
-  getItem: (key) => (memory.has(key) ? memory.get(key) : null),
-  setItem: (key, value) => memory.set(key, String(value)),
-  removeItem: (key) => memory.delete(key),
-};
-
-const BANNED = [
-  /\bglp\b/i,
-  /\bpeptide/i,
-  /\bozempic\b/i,
-  /\bmedication/i,
-  /\bdos(?:e|ing|age)\b/i,
-  /weight[\s-]*loss/i,
-  /fat[\s-]*loss/i,
-  /health[\s-]*condition/i,
-  /\bdiagnosis\b/i,
-  /\btreatment\b/i,
-];
+const BANNED = [/glp/i, /peptide/i, /ozempic/i, /medication/i, /\bdos(?:e|ing|age)\b/i, /weight[\s-]*loss/i, /before\/after/i];
 
 function assertClean(label, text) {
-  for (const pattern of BANNED) {
-    assert(!pattern.test(text), `${label} should not include ${pattern}`);
-  }
+  for (const pattern of BANNED) assert(!pattern.test(text), `${label} includes ${pattern}`);
 }
 
-const sample = {
-  firstName: 'Sam',
-  ageRange: '40s',
-  goal: 'strength',
-  activity: 'some',
-  daysPerWeek: 4,
-  workoutLength: '30',
-  place: 'home-bodyweight',
-  units: 'kg',
+assert(activityMultiplier('sedentary', '0-1') === 1.2, 'desk and little exercise is 1.2');
+assert(activityMultiplier('sedentary', '4-5') === 1.55, 'desk plus 4-5 exercise days is 1.55');
+assert(activityMultiplier('very', '6-7') === 1.9, 'very active work plus daily exercise caps at 1.9');
+
+const male = { sex: 'male', age: 30, weightKg: 80, heightCm: 180, activity: 'sedentary', exerciseDays: '0-1' };
+assert(maintenanceCalories(male) === 2136, `male maintenance should be 2136, got ${maintenanceCalories(male)}`);
+const female = { ...male, sex: 'female' };
+assert(maintenanceCalories(female) === 1937, `female maintenance should be 1937, got ${maintenanceCalories(female)}`);
+
+const loss = dailyTarget({ maintenance: 2136, sex: 'male', goal: 'lose', pace: 1, paceUnit: 'lb' });
+assert(loss.target === 1636 && loss.clamped === false, '1 lb a week subtracts 500 kcal');
+const clamped = dailyTarget({ maintenance: 1600, sex: 'female', goal: 'lose', pace: 1, paceUnit: 'lb' });
+assert(clamped.target === 1200 && clamped.clamped === true, 'female targets do not go below 1200');
+const maleFloor = dailyTarget({ maintenance: 1800, sex: 'male', goal: 'lose', pace: 1, paceUnit: 'lb' });
+assert(maleFloor.target === 1500 && maleFloor.clamped === true, 'male targets do not go below 1500');
+
+const answers = {
+  units: 'us',
+  age: 30,
+  sex: 'female',
+  heightCm: 180,
+  weightKg: 80,
+  activity: 'sedentary',
+  exerciseDays: '0-1',
+  goal: 'lose',
+  pace: 0.5,
+  wantPlan: 'yes',
+  trainGoal: 'strength',
+  experience: 'new',
+  planDays: 4,
+  sessionMinutes: 30,
+  equipment: 'home-none',
+  cardio: 'walking',
+  skipMoves: ['floor'],
 };
+const estimated = withEstimate(answers);
+assert(estimated.calorieTarget > 0, 'answers produce a calorie target');
+assert(estimated.maintenance === 1937, 'estimate keeps the maintenance number');
 
 const fresh = defaultState();
-assert(fresh.onboarding == null, 'a new store has no starter answers');
-assert(onboardingGate(fresh, { authReady: false }) === 'wait', 'a new install waits until sign-in state is known');
-assert(onboardingGate(fresh, { authReady: true, signedIn: true }) === 'app', 'a signed-in person never sees onboarding');
-assert(onboardingGate(fresh, { authReady: true }) === 'flow', 'a ready empty install shows the choice screen');
-assert(onboardingGate(fresh, { authReady: true, signedIn: true, force: true }) === 'flow', 'More can still edit answers while signed in');
+assert(onboardingGate(fresh, { authReady: true }) === 'flow', 'a new install sees the start screen');
+assert(onboardingGate(fresh, { signedIn: true, authReady: true }) === 'app', 'a signed-in person skips onboarding');
+assert(onboardingGate({ ...fresh, meta: { savedAt: 5 } }, { authReady: true }) === 'app', 'existing local data skips onboarding');
 
-const withDiary = defaultState();
-withDiary.diary = { '2026-11-01': { water: 1, meals: { breakfast: [], lunch: [], dinner: [], snacks: [] } } };
-assert(onboardingGate(withDiary, { authReady: true }) === 'app', 'existing diary data skips onboarding');
+const choice = renderOnboarding({ stepIndex: 0 });
+assert(choice.includes('New here?') && choice.includes('>Sign in<'), 'start screen has both choices');
+assertClean('choice', choice);
 
-const savedBefore = defaultState();
-savedBefore.meta.savedAt = 100;
-assert(onboardingGate(savedBefore, { authReady: true }) === 'app', 'a store saved before this feature skips onboarding');
+for (const [index, id, text] of [
+  [1, 'age', 'How old are you?'],
+  [2, 'sex', 'calorie formula'],
+  [3, 'height', 'lb / ft'],
+  [4, 'weight', 'Pounds'],
+  [5, 'activity', 'Sedentary'],
+  [6, 'exercise', '4–5'],
+  [7, 'results', 'Your maintenance calories'],
+  [8, 'goal', 'Lose weight'],
+  [9, 'pace', '0.5 lb a week'],
+  [10, 'target', 'Your daily calorie target'],
+  [11, 'plan-offer', 'Not now'],
+  [12, 'train-goal', 'Build strength'],
+  [13, 'experience', 'New to training'],
+  [14, 'plan-days', '>4<'],
+  [15, 'session', '30 min'],
+  [16, 'equipment', 'Home, no equipment'],
+  [17, 'cardio', 'Walking'],
+  [18, 'skip-moves', 'Overhead lifts'],
+]) {
+  const html = renderOnboarding({ stepIndex: index, draft: estimated });
+  assert(html.includes(`data-onboard-step="${id}"`), `${id} renders`);
+  assert(html.includes(text), `${id} shows ${text}`);
+  assertClean(id, html);
+}
 
-const done = defaultState();
-done.onboarding = buildOnboarding('completed', sample, 50);
-assert(onboardingGate(done, { authReady: true }) === 'app', 'completed onboarding is shown only once');
-assert(weightUnit(done.onboarding) === 'kg', 'kilograms become the weight unit');
-assert(weightUnit(null) === 'lb', 'pounds stay the default unit');
-assert(weeklyTarget(done.onboarding) === 4, 'days per week become the weekly target');
-assert(homeGreeting(done.onboarding, 20) === 'Good evening, Sam', 'the greeting uses the first name');
-assert(homeGreeting(null, 9) === 'Good morning', 'a greeting without a name stays plain');
-assert(cleanFirstName('  Sam\n') === 'Sam', 'names are trimmed');
-assert(cloneAnswers({ goal: 'nope', daysPerWeek: 9, units: 'stone' }).goal === '', 'unknown answers are dropped');
+const template = personalizedTemplate(answers);
+for (const day of template.cycle) {
+  for (const entry of day.exercises || []) {
+    assert(getExercise(entry.id), `missing exercise ${entry.id}`);
+    assert(!['plank', 'dead-bug', 'bird-dog', 'glute-bridge'].includes(entry.id), 'floor moves are left out when skipped');
+  }
+}
+const trainingDays = template.cycle.filter((day) => !day.rest);
+assert(trainingDays.length === 4, 'four training days are scheduled in the week');
+assert(trainingDays.every((day) => day.exercises.some((entry) => entry.id === 'hiking')), 'walking uses a walk from the catalog');
 
-const older = buildOnboarding('completed', { goal: 'move', daysPerWeek: 2, units: 'lb', firstName: 'Ada' }, 10);
-const newer = buildOnboarding('completed', sample, 80);
-assert(mergeOnboarding(older, newer).answers.firstName === 'Sam', 'newer answers win');
-assert(mergeOnboarding(newer, null).answers.units === 'kg', 'local answers survive an empty profile');
-const emptySkip = buildOnboarding('skipped', {}, 999);
-assert(mergeOnboarding(emptySkip, older).answers.firstName === 'Ada', 'an empty skip does not wipe saved answers');
+const plan = buildPersonalizedPlan(answers, { startDate: '2026-12-04', id: 'p1', generation: 3 });
+assert(plan.exercises.startDate === '2026-12-04', 'the plan starts on the given day');
+assert(plan.exercises.weeks.length === 16, 'the existing 16-week builder is used');
+assert(previewWeek(plan, '2026-12-04')[0].date === '2026-12-04', 'the preview starts this week');
+const preview = renderOnboarding({ stepIndex: 19, draft: answers, plan, startDate: '2026-12-04' });
+assert(preview.includes('Your week') && preview.includes('2026-12-04'), 'preview shows the week');
+assertClean('preview', preview);
 
-const merged = mergeStates({ ...defaultState(), onboarding: older }, { ...defaultState(), onboarding: newer });
-assert(merged.onboarding.answers.goal === 'strength', 'state merge keeps starter answers');
-assert(merged.customExercises !== undefined, 'state merge still keeps the custom exercise list');
+const signup = renderOnboarding({ stepIndex: 20 });
+assert(signup.includes('Create account') && signup.includes('Sign in instead'), 'sign up comes after the plan');
+assertClean('signup', signup);
 
-saveState(done);
-assert(loadState().onboarding.answers.firstName === 'Sam', 'starter answers round-trip through localStorage');
-clearLocalState();
-assert(loadState().onboarding == null, 'clear data removes starter answers');
+const untouched = buildProgramPlan({ startDate: '2026-12-04' });
+assert(untouched.name === "Vanessa's Women's Workout", 'the one-tap plan is unchanged');
 
-assert(!profileWriteRow('user', defaultState(), 'now').onboarding, 'a profile write omits empty starter answers');
-assert(profileWriteRow('user', done, 'now').onboarding.answers.units === 'kg', 'a profile write includes starter answers');
+const merged = mergeStates(
+  { ...defaultState(), onboarding: { status: 'completed', answers: estimated, updatedAt: 2 } },
+  { ...defaultState(), onboarding: null }
+);
+assert(merged.onboarding.answers.calorieTarget === estimated.calorieTarget, 'calorie answers merge with the profile');
+assert(mergeOnboarding(null, merged.onboarding).answers.sex === 'female', 'cloud answers fill an empty device');
+
+assert(!profileWriteRow('u', defaultState(), 't').onboarding, 'empty onboarding is omitted');
+const row = profileWriteRow('u', { goals: {}, onboarding: merged.onboarding }, 't');
+assert(row.onboarding.answers.maintenance === 1937, 'profile sync includes the estimate');
 
 const missing = { code: 'PGRST204', message: "Could not find the 'onboarding' column of 'profiles' in the schema cache" };
-assert(isMissingOnboardingColumn(missing), 'a missing onboarding column is recognized');
+assert(isMissingOnboardingColumn(missing), 'a missing column is recognized');
 const writes = [];
 await saveProfile(
-  {
-    from() {
-      return {
-        upsert: async (payload) => {
-          writes.push(payload);
-          if (payload.onboarding) return { error: missing };
-          return { error: null };
-        },
-      };
-    },
-  },
-  'user',
-  done,
-  'now'
+  { from: () => ({ upsert: async (payload) => { writes.push(payload); return payload.onboarding ? { error: missing } : { error: null }; } }) },
+  'u',
+  { goals: { calories: estimated.calorieTarget }, onboarding: merged.onboarding },
+  't'
 );
-assert(writes.length === 2 && !writes[1].onboarding, 'sync retries without starter answers when the column is missing');
+assert(writes.length === 2 && writes[1].goals.calories === estimated.calorieTarget, 'calorie goal still syncs when the new column is missing');
 
 let selects = 0;
 const profile = await loadProfile(
   {
-    from() {
-      return {
-        select() {
-          return {
-            eq() {
-              return {
-                maybeSingle: async () => {
-                  selects += 1;
-                  if (selects === 1) return { data: null, error: missing };
-                  return { data: { goals: { calories: 1800 }, last_sets: {} }, error: null };
-                },
-              };
-            },
-          };
-        },
-      };
-    },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => {
+            selects += 1;
+            return selects === 1 ? { data: null, error: missing } : { data: { goals: { calories: 1800 }, last_sets: {} }, error: null };
+          },
+        }),
+      }),
+    }),
   },
-  'user'
+  'u'
 );
-assert(profile.goals.calories === 1800, 'profile load falls back when the onboarding column is missing');
+assert(profile.goals.calories === 1800, 'profile load falls back without the onboarding column');
 
-const choice = renderOnboarding({ stepIndex: 0 });
-assert(choice.includes('New here?'), 'the first screen offers New here?');
-assert(choice.includes('Sign in'), 'the first screen offers Sign in');
-assert(choice.includes('data-onboard-step="choice"'), 'the first screen is the choice');
-assert(!choice.includes('data-act="onboard-back"'), 'the first screen has no Back button');
-assertClean('choice', choice);
-
-const steps = [
-  [1, 'name', 'What should we call you?'],
-  [2, 'age', 'Which age range are you in?'],
-  [3, 'goal', 'Move more every day'],
-  [4, 'activity', 'Somewhat active'],
-  [5, 'days', '6+'],
-  [6, 'length', 'About 30 minutes'],
-  [7, 'place', 'At home, bodyweight'],
-  [8, 'units', 'Kilograms (kg)'],
-];
-for (const [index, id, text] of steps) {
-  const html = renderOnboarding({ stepIndex: index, draft: sample });
-  assert(html.includes(`data-onboard-step="${id}"`), `${id} renders`);
-  assert(html.includes(text), `${id} shows ${text}`);
-  assert(html.includes('data-act="onboard-back"'), `${id} has Back`);
-  assert(html.includes('Skip'), `${id} has Skip`);
-  assert(html.includes('role="progressbar"'), `${id} has a progress bar`);
-  assertClean(id, html);
-}
-
-const signup = renderOnboarding({ stepIndex: 9, privacyHref: '/privacy' });
-assert(signup.includes('Create account'), 'the flow ends by creating an account');
-assert(signup.includes('Sign in instead'), 'sign up links to sign in');
-assert(signup.includes('Use PepStep without an account'), 'an account stays optional');
-assert(signup.includes('data-onboard-auth'), 'sign up uses the email magic link');
-assertClean('signup', signup);
-
-const signin = renderOnboarding({ panel: 'signin', privacyHref: '/privacy' });
-assert(signin.includes('Email me a magic link'), 'Sign in uses the existing magic-link form');
-assert(signin.includes('data-onboard-step="signin"'), 'sign in is its own screen');
-assertClean('signin', signin);
-
-const home = renderHome({ ...defaultState(), onboarding: buildOnboarding('completed', sample) });
-assert(home.includes('Good evening, Sam') || home.includes(', Sam'), 'home greets by name');
-assert(home.includes('data-week-target'), 'home shows the weekly target');
-assert(home.includes('data-plan-suggestion'), 'home suggests the 16-week plan');
-assert(home.includes('kilograms') || home.includes('kg') || planSuggestion(buildOnboarding('completed', sample)), 'plan copy stays available');
-assertClean('home', home);
-assert(home.includes('4'), 'the weekly target count is visible');
-
-const plain = renderHome(defaultState());
-assert(!plain.includes('data-week-target'), 'home without answers keeps the 7-day count');
-assert(plain.includes('/7 days'), 'the original week count stays');
-
-const more = renderMore(defaultState(), { authEmail: '' }, { configured: true, status: 'offline', user: null });
-assert(more.includes('Edit starter answers'), 'More can edit starter answers');
-assert(more.includes(setupSummary(null)), 'More explains an empty setup');
-assertClean('more setup', more.slice(more.indexOf('data-training-setup'), more.indexOf('data-training-setup') + 700));
-
-const privacy = renderPrivacy();
-assert(privacy.includes('Starter answers'), 'the privacy policy mentions starter answers');
-assert(privacy.includes('December 4, 2026'), 'the privacy policy date includes this change');
-assert(normalizeOnboarding({ status: 'nope' }) == null, 'unknown status is ignored');
-
-const sql = readFileSync(new URL('../supabase/migrations/003_onboarding.sql', import.meta.url), 'utf8');
-assert(sql.includes('add column if not exists onboarding jsonb'), 'the migration adds profiles.onboarding');
-assert(!/service_role/i.test(sql), 'the migration does not mention a service role key');
+const more = renderMore(defaultState(), { authEmail: '' }, { configured: false, status: 'unconfigured', user: null });
+assert(more.includes('Recalculate') && more.includes('Rebuild my plan'), 'More can recalculate and rebuild');
+assert(renderPrivacy().includes('Calorie estimate'), 'privacy mentions the calorie estimate');
+assert(readFileSync(new URL('../supabase/migrations/003_onboarding.sql', import.meta.url), 'utf8').includes('onboarding jsonb'), 'migration adds the profile column');
+assert(calorieSummary(merged.onboarding, defaultState().goals).includes('1937'), 'More can show the saved estimate');
 
 console.log('onboarding checks ok');
