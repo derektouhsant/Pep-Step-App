@@ -25,20 +25,44 @@ import {
   activeProgramPlan,
   advanceProgram,
   buildProgramPlan,
+  isProgramPlan,
   programDoc,
   resolveToday,
   sessionExercises,
   swapProgramExercise,
 } from './program.js';
 import { renderMore, renderInstallTip } from './views/more.js';
+import { renderOnboarding, renderOnboardingWait } from './views/onboarding.js';
+import {
+  ONBOARDING_FLOW,
+  ageError,
+  applyBodySize,
+  buildOnboarding,
+  cloneAnswers,
+  heightError,
+  isOnboardingSettled,
+  onboardingGate,
+  readHeightCm,
+  readWeightKg,
+  switchUnits,
+  toggleSkipMove,
+  weightError,
+  withEstimate,
+} from './onboarding.js';
+import { buildPersonalizedPlan } from './planBuild.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
 import { isGhostSheetDismiss } from './sheetTap.js';
+import { validateNewPassword } from './cloud/passwordRules.js';
 import {
   initCloud,
   getSyncInfo,
   schedulePush,
   sendMagicLink,
+  sendPasswordReset,
+  signInWithPassword,
+  signUpWithPassword,
+  updatePassword,
   signOut,
   endLocalSession,
   deleteOwnAccount,
@@ -69,10 +93,28 @@ const ui = {
   builderReturn: 'workout',
   browseReturn: 'home',
   authEmail: '',
+  authPassword: '',
+  authPassword2: '',
+  authShowPassword: false,
+  authShowPassword2: false,
+  authErrors: {},
+  authSentKind: '',
+  authScreen: '',
   screen: 'app',
   privacyFromApp: false,
   accountNotice: '',
+  onboardStep: 0,
+  onboardDraft: null,
+  onboardForce: false,
+  onboardEdit: '',
+  onboardPanel: '',
+  onboardPlan: null,
+  onboardNotice: '',
+  onboardSending: false,
+  onboardSent: false,
 };
+
+let onboardLatched = false;
 
 let toastTimer = 0;
 
@@ -383,7 +425,7 @@ function deleteAccountFinalSheet(s) {
       <div class="sheet" data-stop>
         <div class="grab"></div>
         <h3 style="margin:0 0 8px;color:var(--navy)">Permanently delete your account?</h3>
-        <p class="muted">Your sign-in and every synced diary entry, custom food, workout, and plan will be deleted. It cannot be undone.</p>
+        <p class="muted">Your sign-in and every synced diary entry, custom food, workout, plan, and starter answer will be deleted. It cannot be undone.</p>
         ${s.error ? `<p class="warn" data-delete-error>${esc(s.error)}</p>` : ''}
         <button type="button" class="danger-btn" data-act="confirm-delete-account" ${busy ? 'disabled' : ''}>${busy ? 'Deleting account…' : 'Delete account'}</button>
         <button type="button" class="text-btn" style="width:100%;margin-top:8px" data-act="close-sheet" ${busy ? 'disabled' : ''}>Cancel</button>
@@ -401,8 +443,8 @@ function resetSheet() {
         <h3 style="margin:0 0 8px;color:var(--navy)">Clear ${signedIn ? 'local and cloud' : 'local'} data?</h3>
         <p class="muted">${
           signedIn
-            ? 'This removes diary entries, goals, workouts, and plans on this device and in your PepStep account.'
-            : 'This removes diary entries, goals, workouts, and plans stored in this browser.'
+            ? 'This removes diary entries, goals, workouts, plans, and starter answers on this device and in your PepStep account.'
+            : 'This removes diary entries, goals, workouts, plans, and starter answers stored on this device.'
         }</p>
         <button class="primary-btn" data-act="confirm-reset">Clear data</button>
         <button class="text-btn" style="width:100%;margin-top:8px" data-act="close-sheet">Cancel</button>
@@ -480,11 +522,370 @@ function installBannerHtml() {
   return renderInstallTip({ compact: true });
 }
 
+function hasStoredAuth() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith('sb-') || !key.includes('auth')) continue;
+      const raw = localStorage.getItem(key) || '';
+      if (raw.includes('access_token') || raw.includes('refresh_token')) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function onboardingMode() {
+  if (ui.screen === 'privacy') return 'app';
+  const sync = getSyncInfo();
+  const mode = onboardingGate(state, {
+    signedIn: Boolean(sync.user) || (!sync.authReady && hasStoredAuth()),
+    authReady: sync.authReady !== false,
+    force: ui.onboardForce,
+    latched: onboardLatched,
+  });
+  if (mode === 'app') onboardLatched = false;
+  return mode;
+}
+
+function resetOnboardUi() {
+  ui.onboardStep = 0;
+  ui.onboardDraft = null;
+  ui.onboardForce = false;
+  ui.onboardEdit = '';
+  ui.onboardPlan = null;
+  ui.onboardPanel = '';
+  ui.onboardNotice = '';
+  ui.onboardSending = false;
+  ui.onboardSent = false;
+  onboardLatched = false;
+}
+
+function ensureOnboardDraft() {
+  if (!ui.onboardDraft) ui.onboardDraft = cloneAnswers(state.onboarding?.answers);
+  return ui.onboardDraft;
+}
+
+function closeOnboarding({ home = false } = {}) {
+  ui.onboardForce = false;
+  ui.onboardEdit = '';
+  ui.onboardPlan = null;
+  ui.onboardStep = 0;
+  ui.onboardPanel = '';
+  ui.onboardNotice = '';
+  ui.onboardSending = false;
+  ui.onboardSent = false;
+  onboardLatched = false;
+  ui.onboardDraft = null;
+  if (home) ui.tab = 'home';
+}
+
+function stepIndex(id) {
+  return ONBOARDING_FLOW.findIndex((step) => step.id === id);
+}
+
+function goToStep(id) {
+  ui.onboardPanel = '';
+  ui.onboardNotice = '';
+  ui.onboardStep = Math.max(0, stepIndex(id));
+  if (id === 'preview') ui.onboardPlan = buildPersonalizedPlan(ensureOnboardDraft(), { startDate: todayISO() });
+}
+
+function captureOnboardFields() {
+  const draft = ensureOnboardDraft();
+  const age = val('onboard-age');
+  const feet = val('height-ft');
+  const inches = val('height-in');
+  const cm = val('height-cm');
+  const weight = val('onboard-weight');
+  if (age) draft.age = Number(age);
+  else if (document.querySelector('[data-keep="onboard-age"]')) draft.age = null;
+  if (feet !== '') draft.heightFeet = feet;
+  if (inches !== '') draft.heightInches = inches;
+  if (cm !== '') draft.heightCmText = cm;
+  if (weight !== '') draft.weightText = weight;
+  return draft;
+}
+
+function sizedDraft() {
+  return applyBodySize(captureOnboardFields());
+}
+
+function rememberEstimate(draft) {
+  const next = withEstimate(draft);
+  ui.onboardDraft = next;
+  return next;
+}
+
+function installPlan(answers) {
+  const plan = buildPersonalizedPlan(answers, { startDate: todayISO() });
+  state.plans = [plan, ...(state.plans || []).filter((item) => !isProgramPlan(item))];
+  return plan;
+}
+
+function finishOnboarding(status, { home = true, tab = '' } = {}) {
+  const draft = rememberEstimate(ensureOnboardDraft());
+  if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
+  if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
+  state.onboarding = buildOnboarding(status, draft);
+  closeOnboarding({ home });
+  if (tab) ui.tab = tab;
+  persist();
+}
+
+function latchOnboarding() {
+  onboardLatched = true;
+}
+
+function currentOnboardStep() {
+  const index = Math.min(Math.max(ui.onboardStep || 0, 0), ONBOARDING_FLOW.length - 1);
+  return ONBOARDING_FLOW[index];
+}
+
+function signupStepIndex() {
+  return ONBOARDING_FLOW.findIndex((step) => step.id === 'signup');
+}
+
+function advanceOnboarding() {
+  const step = currentOnboardStep();
+  const draft = rememberEstimate(ensureOnboardDraft());
+  ui.onboardNotice = '';
+  if (step.id === 'age') {
+    const message = ageError(draft.age);
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+  }
+  if (step.id === 'height') {
+    const message = heightError(readHeightCm(draft));
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+    ui.onboardDraft = { ...draft, heightCm: readHeightCm(draft) };
+  }
+  if (step.id === 'weight') {
+    const message = weightError(readWeightKg(draft));
+    if (message) {
+      ui.onboardNotice = message;
+      return;
+    }
+    ui.onboardDraft = { ...draft, weightKg: readWeightKg(draft) };
+  }
+  if (step.id === 'sex' && !draft.sex) return;
+  if (step.id === 'activity' && !draft.activity) return;
+  if (step.id === 'exercise' && !draft.exerciseDays) return;
+  if (step.id === 'goal' && !draft.goal) return;
+  if (step.id === 'goal' && draft.goal === 'maintain') {
+    rememberEstimate(ui.onboardDraft);
+    goToStep('target');
+    return;
+  }
+  if (step.id === 'pace' && draft.pace == null) return;
+  if (step.id === 'target') {
+    rememberEstimate(ui.onboardDraft);
+    if (ui.onboardEdit === 'calories') {
+      finishOnboarding('completed', { home: false, tab: 'more' });
+      return;
+    }
+    goToStep('plan-offer');
+    return;
+  }
+  if (step.id === 'preview') {
+    if (ui.onboardEdit === 'plan') {
+      finishOnboarding('completed', { home: false, tab: 'more' });
+      return;
+    }
+    goToStep('signup');
+    return;
+  }
+  if (step.id === 'signup') {
+    finishOnboarding(draft.calorieTarget ? 'completed' : 'skipped', { home: true });
+    return;
+  }
+  const order = ONBOARDING_FLOW.map((item) => item.id);
+  const next = order[order.indexOf(step.id) + 1];
+  if (next) goToStep(next);
+}
+
+function stepOnboardingBack() {
+  latchOnboarding();
+  ui.onboardNotice = '';
+  ui.onboardSent = false;
+  if (ui.onboardPanel === 'forgot') {
+    ui.onboardPanel = 'signin';
+    ui.onboardSent = false;
+    ui.authSentKind = '';
+    return true;
+  }
+  if (ui.onboardPanel === 'signin') {
+    ui.onboardPanel = '';
+    return true;
+  }
+  if (ui.onboardStep > 0) {
+    const step = currentOnboardStep();
+    const draft = ensureOnboardDraft();
+    if (step.id === 'target' && draft.goal === 'maintain') {
+      goToStep('goal');
+      return true;
+    }
+    if (step.id === 'signup' && draft.wantPlan !== 'yes') {
+      goToStep('plan-offer');
+      return true;
+    }
+    if (step.id === 'train-goal') {
+      if (ui.onboardEdit === 'plan') return false;
+      goToStep('plan-offer');
+      return true;
+    }
+    ui.onboardStep -= 1;
+    return true;
+  }
+  return false;
+}
+
+function authEmailValue() {
+  return (val('auth-email') || ui.authEmail || '').trim();
+}
+
+function saveAuthProgress() {
+  if (onboardingMode() !== 'flow' && !ui.onboardForce) return;
+  const draft = rememberEstimate(ensureOnboardDraft());
+  if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
+  if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
+  state.onboarding = buildOnboarding(draft.calorieTarget ? 'completed' : 'skipped', draft);
+  persist();
+}
+
+async function submitOnboardAuth(intent) {
+  if (ui.onboardSending) return;
+  latchOnboarding();
+  const email = authEmailValue();
+  ui.authEmail = email;
+  ui.authErrors = {};
+  ui.onboardNotice = '';
+  if (!email.includes('@')) {
+    ui.authErrors = { email: 'Enter a valid email.' };
+    render();
+    return;
+  }
+  if (intent === 'signup' || intent === 'reset') {
+    const message = validateNewPassword(ui.authPassword, ui.authPassword2);
+    if (message) {
+      ui.authErrors = message.includes('match') ? { confirm: message } : { password: message };
+      render();
+      return;
+    }
+  }
+  if (intent === 'signin' && !ui.authPassword) {
+    ui.authErrors = { password: 'Enter your password.' };
+    render();
+    return;
+  }
+  ui.onboardSending = true;
+  render();
+  try {
+    if (intent === 'forgot') {
+      await sendPasswordReset(email);
+      ui.onboardSent = true;
+      ui.authSentKind = 'reset';
+      ui.onboardNotice = 'Check your email for a link to set a new password.';
+    } else if (intent === 'reset') {
+      await updatePassword(ui.authPassword);
+      ui.authPassword = '';
+      ui.authPassword2 = '';
+      ui.authScreen = '';
+      toast('Password saved');
+    } else if (intent === 'link') {
+      await sendMagicLink(email);
+      saveAuthProgress();
+      ui.onboardSent = true;
+      ui.authSentKind = 'link';
+      ui.onboardForce = true;
+      ui.onboardNotice = 'Check your email for a sign-in link. You can use PepStep while you wait.';
+    } else if (intent === 'signup') {
+      const result = await signUpWithPassword(email, ui.authPassword);
+      saveAuthProgress();
+      ui.authPassword = '';
+      ui.authPassword2 = '';
+      if (result.needsConfirmation) {
+        ui.onboardSent = true;
+        ui.authSentKind = 'confirm';
+        ui.onboardForce = true;
+        ui.onboardNotice = 'Check your email to confirm your account.';
+      } else {
+        finishOnboarding('completed', { home: true });
+      }
+    } else {
+      await signInWithPassword(email, ui.authPassword);
+      ui.authPassword = '';
+      saveAuthProgress();
+      closeOnboarding({ home: true });
+    }
+  } catch (err) {
+    ui.onboardNotice = err.message || 'Something went wrong. Try again.';
+  } finally {
+    ui.onboardSending = false;
+    render();
+  }
+}
+
 export function render() {
   const root = document.getElementById('app');
   if (ui.screen === 'privacy') {
     document.title = 'Privacy policy — PepStep';
     root.innerHTML = renderPrivacy({ fromApp: ui.privacyFromApp });
+    return;
+  }
+  const mode = onboardingMode();
+  if (getSyncInfo().passwordRecovery || ui.authScreen === 'reset' || ui.authScreen === 'forgot') {
+    document.title = ui.authScreen === 'forgot' && !getSyncInfo().passwordRecovery ? 'Forgot password — PepStep' : 'Set a new password — PepStep';
+    root.innerHTML = renderOnboarding({
+      panel: getSyncInfo().passwordRecovery || ui.authScreen === 'reset' ? 'reset' : 'forgot',
+      notice: ui.onboardNotice,
+      sending: ui.onboardSending,
+      sent: ui.onboardSent,
+      sentKind: ui.authSentKind,
+      email: ui.authEmail,
+      password: ui.authPassword,
+      password2: ui.authPassword2,
+      showPassword: ui.authShowPassword,
+      showPassword2: ui.authShowPassword2,
+      fieldErrors: ui.authErrors,
+      privacyHref: privacyHref(isNativeApp()),
+    });
+    restoreFocus();
+    return;
+  }
+  if (mode === 'wait') {
+    document.title = 'PepStep';
+    root.innerHTML = renderOnboardingWait();
+    return;
+  }
+  if (mode === 'flow') {
+    document.title = 'Welcome — PepStep';
+    root.innerHTML = renderOnboarding({
+      stepIndex: ui.onboardStep,
+      panel: ui.onboardPanel,
+      draft: ui.onboardDraft || cloneAnswers(state.onboarding?.answers),
+      notice: ui.onboardNotice,
+      privacyHref: privacyHref(isNativeApp()),
+      sending: ui.onboardSending,
+      sent: ui.onboardSent,
+      email: ui.authEmail,
+      password: ui.authPassword,
+      password2: ui.authPassword2,
+      showPassword: ui.authShowPassword,
+      showPassword2: ui.authShowPassword2,
+      fieldErrors: ui.authErrors,
+      sentKind: ui.authSentKind,
+      edit: ui.onboardEdit,
+      plan: ui.onboardPlan,
+      startDate: todayISO(),
+    });
+    restoreFocus();
     return;
   }
   document.title = 'PepStep — Put a Pep in Your Step';
@@ -948,6 +1349,18 @@ function dismissSheet() {
 
 function stepBack() {
   if (ui.sheet?.busy) return true;
+  if (onboardingMode() === 'flow') {
+    if (!stepOnboardingBack()) {
+      if (ui.onboardEdit) {
+        closeOnboarding();
+        render();
+        return true;
+      }
+      return false;
+    }
+    render();
+    return true;
+  }
   if (ui.screen === 'privacy') {
     const fromApp = ui.privacyFromApp;
     ui.screen = 'app';
@@ -1482,6 +1895,166 @@ function onClick(event) {
       ui.sheet = { type: 'video', id: btn.dataset.id };
       render();
     },
+    'edit-onboarding'() {
+      ui.onboardForce = true;
+      ui.onboardEdit = 'calories';
+      ui.onboardStep = stepIndex('age');
+      ui.onboardPanel = '';
+      ui.onboardPlan = null;
+      ui.onboardDraft = cloneAnswers(state.onboarding?.answers);
+      ui.onboardNotice = '';
+      ui.onboardSending = false;
+      ui.onboardSent = false;
+      ui.sheet = null;
+      render();
+    },
+    'rebuild-plan'() {
+      ui.onboardForce = true;
+      ui.onboardEdit = 'plan';
+      ui.onboardStep = stepIndex('train-goal');
+      ui.onboardPanel = '';
+      ui.onboardPlan = null;
+      ui.onboardDraft = { ...cloneAnswers(state.onboarding?.answers), wantPlan: 'yes' };
+      ui.onboardNotice = '';
+      ui.onboardSending = false;
+      ui.onboardSent = false;
+      ui.sheet = null;
+      render();
+    },
+    'onboard-back'() {
+      if (ui.authScreen === 'forgot') {
+        ui.authScreen = '';
+        ui.onboardSent = false;
+        ui.authSentKind = '';
+        ui.onboardNotice = '';
+        render();
+        return;
+      }
+      if (!stepOnboardingBack() && ui.onboardEdit) closeOnboarding();
+      render();
+    },
+    'onboard-skip'() {
+      latchOnboarding();
+      const step = currentOnboardStep();
+      const planSteps = ['train-goal', 'experience', 'plan-days', 'session', 'equipment', 'cardio', 'skip-moves'];
+      if (planSteps.includes(step.id)) {
+        advanceOnboarding();
+        render();
+        return;
+      }
+      if (ui.onboardEdit) {
+        closeOnboarding();
+        render();
+        return;
+      }
+      finishOnboarding(isOnboardingSettled(state.onboarding) ? state.onboarding.status : 'skipped', { home: true });
+      render();
+    },
+    'onboard-leave'() {
+      latchOnboarding();
+      finishOnboarding(ensureOnboardDraft().calorieTarget ? 'completed' : 'skipped', { home: true });
+      render();
+    },
+    'onboard-new'() {
+      latchOnboarding();
+      ui.onboardPanel = '';
+      ui.onboardSent = false;
+      ui.onboardNotice = '';
+      ui.onboardStep = stepIndex('age');
+      render();
+    },
+    'onboard-go-signin'() {
+      latchOnboarding();
+      ui.onboardPanel = 'signin';
+      ui.onboardSent = false;
+      ui.onboardNotice = '';
+      render();
+    },
+    'onboard-next'() {
+      latchOnboarding();
+      advanceOnboarding();
+      render();
+    },
+    'onboard-units'() {
+      latchOnboarding();
+      ui.onboardDraft = switchUnits(captureOnboardFields(), btn.dataset.unit);
+      render();
+    },
+    'onboard-plan'() {
+      latchOnboarding();
+      const draft = ensureOnboardDraft();
+      draft.wantPlan = btn.dataset.id === 'yes' ? 'yes' : 'no';
+      ui.onboardDraft = draft;
+      goToStep(draft.wantPlan === 'yes' ? 'train-goal' : 'signup');
+      render();
+    },
+    'onboard-skip-move'() {
+      latchOnboarding();
+      const draft = ensureOnboardDraft();
+      draft.skipMoves = toggleSkipMove(draft.skipMoves, btn.dataset.id);
+      ui.onboardDraft = draft;
+      render();
+    },
+    'onboard-option'() {
+      latchOnboarding();
+      const step = currentOnboardStep();
+      const draft = ensureOnboardDraft();
+      const id = btn.dataset.id;
+      if (step.id === 'sex') draft.sex = id;
+      else if (step.id === 'activity') draft.activity = id;
+      else if (step.id === 'exercise') draft.exerciseDays = id;
+      else if (step.id === 'goal') draft.goal = id;
+      else if (step.id === 'pace') draft.pace = Number(id);
+      else if (step.id === 'train-goal') draft.trainGoal = id;
+      else if (step.id === 'experience') draft.experience = id;
+      else if (step.id === 'plan-days') draft.planDays = Number(id);
+      else if (step.id === 'session') draft.sessionMinutes = Number(id);
+      else if (step.id === 'equipment') draft.equipment = id;
+      else if (step.id === 'cardio') draft.cardio = id;
+      ui.onboardDraft = draft;
+      advanceOnboarding();
+      render();
+    },
+    'onboard-enter'() {
+      const inFlow = ui.onboardForce || ui.onboardPanel || onboardingMode() === 'flow';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.authScreen = '';
+      ui.onboardNotice = '';
+      if (inFlow && !getSyncInfo().passwordRecovery) {
+        finishOnboarding(ensureOnboardDraft().calorieTarget ? 'completed' : 'skipped', { home: true });
+      } else {
+        ui.onboardPanel = '';
+      }
+      render();
+    },
+    'onboard-forgot'() {
+      latchOnboarding();
+      ui.onboardPanel = 'forgot';
+      ui.authScreen = onboardingMode() === 'flow' ? '' : 'forgot';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.onboardNotice = '';
+      render();
+    },
+    'onboard-email-link'() {
+      submitOnboardAuth('link');
+    },
+    'toggle-password'() {
+      if (btn.dataset.which === 'auth-password2') ui.authShowPassword2 = !ui.authShowPassword2;
+      else ui.authShowPassword = !ui.authShowPassword;
+      render();
+    },
+    'more-forgot'() {
+      ui.authScreen = 'forgot';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.onboardNotice = '';
+      render();
+    },
+    'more-email-link'() {
+      submitOnboardAuth('link');
+    },
     'start-custom-exercise'() {
       const fromSwap = ui.sheet?.type === 'swap-exercise';
       const purpose = exercisePurpose();
@@ -1578,6 +2151,7 @@ function onClick(event) {
       clearLocalState();
       clearHealthDeviceCache();
       state = defaultState();
+      resetOnboardUi();
       ui.sheet = null;
       ui.tab = 'more';
       ui.screen = 'app';
@@ -1601,6 +2175,7 @@ function onClick(event) {
       }
       clearLocalState();
       state = defaultState();
+      resetOnboardUi();
       ui.sheet = null;
       ui.tab = 'home';
       ui.date = todayISO();
@@ -1728,6 +2303,27 @@ function onInput(event) {
     ui.authEmail = el.value;
     return;
   }
+  if (act === 'auth-password' || act === 'auth-password2') {
+    if (act === 'auth-password') ui.authPassword = el.value;
+    else ui.authPassword2 = el.value;
+    const next =
+      act === 'auth-password' && el.value && el.value.length < 8
+        ? 'Use at least 8 characters.'
+        : act === 'auth-password2' && el.value && el.value !== ui.authPassword
+          ? 'Those passwords do not match.'
+          : '';
+    const key = act === 'auth-password' ? 'password' : 'confirm';
+    if ((ui.authErrors[key] || '') !== next) {
+      ui.authErrors = { ...ui.authErrors, [key]: next };
+      rememberCaret(el);
+      render();
+    }
+    return;
+  }
+  if (act === 'onboard-age' || act === 'onboard-ft' || act === 'onboard-in' || act === 'onboard-cm' || act === 'onboard-weight') {
+    captureOnboardFields();
+    return;
+  }
   if (act === 'set-field') {
     const ex = state.activeWorkout?.exercises[Number(el.dataset.ei)];
     const set = ex?.sets[Number(el.dataset.si)];
@@ -1764,6 +2360,16 @@ function commitTreadmillField({ ei, si, field, value }) {
 function onSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
+  if (form.matches('[data-onboard-auth]')) {
+    event.preventDefault();
+    const intent = form.getAttribute('data-intent') || 'signup';
+    submitOnboardAuth(intent).catch((err) => {
+      ui.onboardSending = false;
+      ui.onboardNotice = err.message || 'Could not send the link';
+      render();
+    });
+    return;
+  }
   if (form.matches('[data-custom-food]')) {
     event.preventDefault();
     saveCustomFoodFromSheet();
@@ -1778,10 +2384,18 @@ function onSubmit(event) {
   event.preventDefault();
   const email = (val('auth-email') || ui.authEmail || '').trim();
   ui.authEmail = email;
-  toast('Sending link…');
-  sendMagicLink(email)
-    .then(() => toast('Check your email for a sign-in link'))
-    .catch((err) => toast(err.message || 'Could not send link'));
+  ui.onboardNotice = '';
+  signInWithPassword(email, ui.authPassword)
+    .then(() => {
+      ui.authPassword = '';
+      toast('Signed in');
+      render();
+    })
+    .catch((err) => {
+      ui.onboardNotice = err.message || 'That email or password is not right.';
+      toast(ui.onboardNotice);
+      render();
+    });
 }
 
 function onKey(event) {

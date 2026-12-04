@@ -18,7 +18,8 @@
     "check-health": "node scripts/check-health.js",
     "check-program": "node scripts/check-program.js",
     "check-custom": "node scripts/check-custom.js",
-    "check-food-search": "node scripts/check-food-search.js"
+    "check-food-search": "node scripts/check-food-search.js",
+    "check-onboarding": "node scripts/check-onboarding.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",

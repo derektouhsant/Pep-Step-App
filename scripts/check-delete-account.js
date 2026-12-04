@@ -18,10 +18,10 @@ assert(privacyHref(true) === PRIVACY_PUBLIC_URL, 'the iOS link opens the live pr
 const page = renderPrivacy({ fromApp: false });
 for (const phrase of [
   'Privacy policy',
-  'November 30, 2026',
+  'December 4, 2026',
   'family-owned and veteran-owned',
   'support@pepstepguide.com',
-  'magic link',
+  'sign-in link',
   'Supabase',
   'Vercel',
   'does not sell',

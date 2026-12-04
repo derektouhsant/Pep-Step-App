@@ -54,6 +54,7 @@ Checks:
 npm run check-data
 npm run check-sync
 npm run check-food-search
+npm run check-onboarding
 ```
 
 ## Set up Supabase (cloud sync)
@@ -61,11 +62,12 @@ npm run check-food-search
 1. Create a free project at [supabase.com](https://supabase.com).
 2. In the dashboard open **SQL Editor**, paste `supabase/migrations/001_pepstep_sync.sql`, and run it. That creates tables plus row-level security so each user can only read/write their own rows.
 3. In the same SQL editor, paste `supabase/migrations/002_delete_account.sql` and run it. That adds `delete_own_account()`, which the signed-in user calls from **More → Delete account**. The function deletes that auth user and their PepStep rows. The app never receives the service role key. Until this script has been run, Delete account shows an error and leaves the account and on-device data in place.
-4. **Authentication → Providers → Email**: enable Email. Magic links are enough (no password UI in the app).
-5. **Authentication → URL configuration**
+4. In the same SQL editor, paste `supabase/migrations/003_onboarding.sql` and run it. That adds `profiles.onboarding` for optional starter answers (name, age range, training preferences, and lb/kg). Until it has been run, those answers stay on the device and the rest of sync still works.
+5. **Authentication → Providers → Email**: enable Email. The app can create an account with a password and can also email a sign-in link. In **Authentication → Providers → Email**, confirm whether new accounts must confirm their email. Password reset emails use the same redirect URLs as sign-in, including `pepstep://auth/callback`.
+6. **Authentication → URL configuration**
    - Site URL: your deployed origin (for example `https://your-app.vercel.app`)
    - Redirect URLs: that origin **and** `http://localhost:5173/**` for local Vite. For the iPhone and Android apps, also add `pepstep://auth/callback` (see below).
-6. **Settings → API**: copy **Project URL** and **anon public** key into `.env.local`:
+7. **Settings → API**: copy **Project URL** and **anon public** key into `.env.local`:
 
 ```bash
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
@@ -139,14 +141,14 @@ When it finishes, search in the app for a general food such as chicken breast or
 
 ## Test sync on two browsers
 
-1. Browser A: open the app → **More** → enter your email → **Email me a magic link**.
+1. Browser A: open the app → **More** → enter your email and password → **Sign in**. Or tap **Email me a link**.
 2. Open the mail, tap the link (it should return to the same origin). **More** should show **Synced**.
 3. **Diary**: add a food and some water. Wait until the status pill reads **Synced** (or tap **Sync now**).
 4. **Workouts**: start a workout or save a plan if you want those covered too.
-5. Browser B (another browser, a second Chrome profile, or a private window): sign in with the **same email** via a new magic link.
+5. Browser B (another browser, a second Chrome profile, or a private window): sign in with the **same email** and password, or with a new email link.
 6. After sign-in, Diary and Workouts should show the same history.
 
-Magic links are one-time: each browser/profile needs its own email. Check spam if the message does not arrive.
+Email links are one-time: each browser/profile needs its own email. Check spam if the message does not arrive.
 
 ## iPhone app (Xcode)
 
@@ -255,7 +257,7 @@ The privacy policy is a public page at `/privacy` (https://pep-step-app.vercel.a
 
 ## Stack
 
-Vite + vanilla HTML/CSS/JS, wrapped for iPhone and Android with Capacitor 8. Navy / light-blue PepStep palette. No orange or green accents. Optional Supabase Auth (email magic link) and Postgres tables for sync. Apple Health and Health Connect are read-only and stay on device.
+Vite + vanilla HTML/CSS/JS, wrapped for iPhone and Android with Capacitor 8. Navy / light-blue PepStep palette. No orange or green accents. Optional Supabase Auth (email and password, or an email sign-in link) and Postgres tables for sync. Apple Health and Health Connect are read-only and stay on device.
 
 ## Foods and exercises you add
 
