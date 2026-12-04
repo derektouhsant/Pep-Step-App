@@ -1,6 +1,7 @@
 import { FOODS } from './data/foods.js';
 import { foodWithPortion, loggedFoodName, mergeFoodResults } from './data/foodSearch.js';
 import { isCloudConfigured, lookupCatalogBarcode, searchCatalog } from './cloud/foodCatalog.js';
+import { getSupabase } from './cloud/supabase.js';
 import { EXERCISES, BODY_PARTS, exercisesByPart } from './data/exercises.js';
 import {
   CUSTOM_EXERCISE_LOCAL_NOTE,
@@ -21,6 +22,11 @@ import { dateSwipeDelta, explicitWorkoutDay, workoutDay } from './workoutDay.js'
 import { icons } from './icons.js';
 import { renderDiary, MEALS, dayTotals, calorieProgress } from './views/diary.js';
 import { renderHome, firstEmptyMeal } from './views/home.js';
+import { renderChatSheet } from './views/chatSheet.js';
+import { interpret } from './ai/interpret.js';
+import { applyResolvedLog, diaryItemFromFood, summarize, undoResolvedLog } from './ai/resolve.js';
+import { listenOnce, speechSupport } from './ai/voice.js';
+import { clearLocalAiLog, recordAiEvent } from './ai/aiLog.js';
 import { renderWorkouts, missingParts } from './views/workouts.js';
 import {
   activeProgramPlan,
@@ -118,6 +124,8 @@ const ui = {
 let onboardLatched = false;
 
 let toastTimer = 0;
+let aiListen = null;
+let aiListenGen = 0;
 
 function persist() {
   state.meta = { ...(state.meta || {}), savedAt: Date.now() };
@@ -244,6 +252,7 @@ function renderSheet() {
   if (s.type === 'confirm-reset') return resetSheet();
   if (s.type === 'confirm-delete-account') return deleteAccountSheet();
   if (s.type === 'confirm-delete-account-final') return deleteAccountFinalSheet(s);
+  if (s.type === 'ai-chat') return renderChatSheet(s);
   return '';
 }
 
@@ -902,6 +911,8 @@ export function render() {
   restoreFocus();
   mountWheels(root, commitTreadmillField);
   syncHeaderOffset();
+  const aiLog = root.querySelector('[data-ai-log]');
+  if (aiLog) aiLog.scrollTop = aiLog.scrollHeight;
 }
 
 function restoreFocus() {
@@ -1228,17 +1239,22 @@ function upsertById(list, item) {
 }
 
 function logFood(food, meal, servings = 1) {
-  day().meals[meal].push({
-    id: uid(),
-    foodId: food.id,
-    name: food.name,
-    serving: food.serving,
-    calories: food.calories,
-    carbs: food.carbs,
-    protein: food.protein,
-    fat: food.fat,
+  const item = diaryItemFromFood(
+    {
+      foodId: food.id,
+      name: food.name,
+      serving: food.serving,
+      calories: food.calories,
+      protein: food.protein,
+      carbs: food.carbs,
+      fat: food.fat,
+      fiber: food.fiber,
+      sugar: food.sugar,
+    },
     servings,
-  });
+    uid()
+  );
+  if (item) day().meals[meal].push(item);
 }
 
 function saveCustomFoodFromSheet() {
@@ -1347,6 +1363,7 @@ function applyWorkoutBack() {
 
 function dismissSheet() {
   if (!ui.sheet || ui.sheet.busy) return;
+  stopAiMic();
   if (ui.sheet.type === 'custom-exercise') {
     closeCustomExerciseSheet();
     return;
@@ -1463,6 +1480,193 @@ function closestAction(event) {
   return null;
 }
 
+function stopAiMic() {
+  aiListenGen += 1;
+  const current = aiListen;
+  aiListen = null;
+  current?.stop();
+  if (ui.sheet?.type === 'ai-chat') ui.sheet.listening = false;
+}
+
+function assistantFrom(result, status) {
+  return {
+    id: uid(),
+    role: 'assistant',
+    text: result.summary.text,
+    detail: result.summary.lines,
+    note: result.summary.note,
+    status,
+    resolved: result.resolved,
+    rawText: result.rawText,
+    intent: result.intent,
+    matches: result.matches,
+    mode: result.mode,
+    editing: false,
+    edited: false,
+    undo: null,
+  };
+}
+
+function rememberAi(result, action) {
+  const confidence = result.resolved?.confidence === 'high' ? 'high' : 'low';
+  recordAiEvent(
+    {
+      rawText: result.rawText,
+      parsed: result.intent,
+      matches: result.matches,
+      confidence,
+      action,
+      parser: result.mode,
+    },
+    { supabase: getSupabase(), userId: getSyncInfo().user?.id }
+  ).catch(() => {});
+}
+
+function commitResolved(resolved) {
+  const applied = applyResolvedLog(state, resolved, { id: uid, now: Date.now(), today: todayISO() });
+  persist();
+  return applied;
+}
+
+function setAiNumber(message, kind, index, value) {
+  message.edited = true;
+  if (kind === 'food') {
+    const food = message.resolved?.foods?.[index];
+    if (food) food.servings = value;
+    return;
+  }
+  const exercise = message.resolved?.workout?.exercises?.[index];
+  if (!exercise) return;
+  const parsed = Number(value);
+  const number = value === '' || !Number.isFinite(parsed) ? null : parsed;
+  if (kind === 'sets') exercise.sets = number;
+  if (kind === 'reps') exercise.reps = number;
+  if (kind === 'weight') exercise.weight = number;
+  if (number != null) exercise.ambiguousQuantity = false;
+}
+
+async function submitAiChat(text) {
+  const sheet = ui.sheet;
+  if (!sheet || sheet.type !== 'ai-chat' || sheet.busy) return;
+  const spoken = String(text ?? val('ai-draft') ?? sheet.draft ?? '').trim();
+  if (!spoken) return;
+  stopAiMic();
+  sheet.draft = '';
+  sheet.messages = [...(sheet.messages || []), { id: uid(), role: 'user', text: spoken }];
+  sheet.busy = true;
+  ui._keep = '';
+  render();
+  try {
+    const result = await interpret(spoken, {
+      parser: import.meta.env.VITE_AI_PARSER || '',
+      supabase: getSupabase(),
+      userId: getSyncInfo().user?.id || '',
+      foods: allFoods(),
+      exercises: allExercises(),
+      searchCatalog: isCloudConfigured() ? searchCatalog : null,
+      day: sheet.day || todayISO(),
+      today: todayISO(),
+      hour: new Date().getHours(),
+    });
+    if (ui.sheet !== sheet) return;
+    sheet.busy = false;
+    sheet.mode = result.mode;
+    if (result.autoSave) {
+      const message = assistantFrom(result, 'saved');
+      message.undo = commitResolved(result.resolved);
+      sheet.messages.push(message);
+      rememberAi(result, 'saved');
+    } else if (result.resolved.savable) {
+      sheet.messages.push(assistantFrom(result, 'check'));
+    } else {
+      sheet.messages.push(assistantFrom(result, result.resolved.intentKind === 'refuse' ? 'refused' : 'info'));
+      rememberAi(result, result.resolved.intentKind === 'refuse' ? 'refused' : 'dismissed');
+    }
+  } catch {
+    if (ui.sheet !== sheet) return;
+    sheet.busy = false;
+    sheet.messages.push({
+      id: uid(),
+      role: 'assistant',
+      text: 'That did not go through. Try the sentence again.',
+      detail: [],
+      status: 'info',
+    });
+  }
+  render();
+}
+
+function confirmAi(id) {
+  const sheet = ui.sheet;
+  const message = sheet?.messages?.find((item) => item.id === id);
+  if (!message?.resolved || message.status === 'saved') return;
+  message.undo = commitResolved(message.resolved);
+  message.status = 'saved';
+  message.editing = false;
+  message.detail = summarize(message.resolved).lines;
+  message.text = message.edited ? 'Saved your edits.' : 'Saved.';
+  rememberAi(message, message.edited ? 'edited' : 'confirmed');
+  render();
+}
+
+function undoAi(id) {
+  const message = ui.sheet?.messages?.find((item) => item.id === id);
+  if (!message?.undo) return;
+  undoResolvedLog(state, message.undo);
+  persist();
+  rememberAi(message, 'undone');
+  message.undo = null;
+  message.status = 'undone';
+  message.text = 'Removed that log.';
+  message.detail = [];
+  render();
+}
+
+function startAiMic() {
+  if (ui.sheet?.type !== 'ai-chat' || ui.sheet.busy) return;
+  if (!speechSupport()) {
+    toast('Voice needs Chrome for this preview. Type it instead. The iPhone and Android apps will use on-device speech.');
+    return;
+  }
+  if (aiListen) {
+    stopAiMic();
+    render();
+    return;
+  }
+  const gen = ++aiListenGen;
+  ui.sheet.listening = true;
+  render();
+  aiListen = listenOnce({
+    onPartial(text) {
+      if (gen !== aiListenGen || ui.sheet?.type !== 'ai-chat') return;
+      ui.sheet.draft = text;
+      const field = document.querySelector('[data-keep="ai-draft"]');
+      if (field) field.value = text;
+    },
+    onFinal(text) {
+      if (gen !== aiListenGen || ui.sheet?.type !== 'ai-chat') return;
+      aiListen = null;
+      ui.sheet.listening = false;
+      ui.sheet.draft = text;
+      submitAiChat(text);
+    },
+    onEnd() {
+      if (gen !== aiListenGen || ui.sheet?.type !== 'ai-chat') return;
+      aiListen = null;
+      if (!ui.sheet.listening) return;
+      ui.sheet.listening = false;
+      if (!ui.sheet.busy) render();
+    },
+    onError() {
+      if (gen !== aiListenGen) return;
+      aiListen = null;
+      if (ui.sheet?.type === 'ai-chat') ui.sheet.listening = false;
+      toast('Voice did not start. Type it instead.');
+      render();
+    },
+  });
+}
+
 function onClick(event) {
   if (swallowClick) {
     swallowClick = false;
@@ -1529,6 +1733,29 @@ function onClick(event) {
       ui.tab = 'diary';
       ui.date = btn.dataset.date || todayISO();
       render();
+    },
+    'open-ai-chat'() {
+      stopAiMic();
+      ui.sheet = { type: 'ai-chat', day: todayISO(), draft: '', messages: [], listening: false, busy: false };
+      render();
+    },
+    'ai-send'() {
+      submitAiChat();
+    },
+    'ai-mic'() {
+      startAiMic();
+    },
+    'ai-confirm'() {
+      confirmAi(btn.dataset.id);
+    },
+    'ai-edit'() {
+      const message = ui.sheet?.messages?.find((item) => item.id === btn.dataset.id);
+      if (!message) return;
+      message.editing = true;
+      render();
+    },
+    'ai-undo'() {
+      undoAi(btn.dataset.id);
     },
     'home-log-food'() {
       ui.tab = 'diary';
@@ -2167,6 +2394,7 @@ function onClick(event) {
       }
       await endLocalSession();
       clearLocalState();
+      clearLocalAiLog();
       clearHealthDeviceCache();
       state = defaultState();
       resetOnboardUi();
@@ -2192,6 +2420,7 @@ function onClick(event) {
         return;
       }
       clearLocalState();
+      clearLocalAiLog();
       state = defaultState();
       resetOnboardUi();
       ui.sheet = null;
@@ -2342,6 +2571,17 @@ function onInput(event) {
     captureOnboardFields();
     return;
   }
+  if (act === 'ai-draft') {
+    if (ui.sheet?.type === 'ai-chat') ui.sheet.draft = el.value;
+    return;
+  }
+  if (act === 'ai-food-servings' || act === 'ai-ex-sets' || act === 'ai-ex-reps' || act === 'ai-ex-weight') {
+    const message = [...(ui.sheet?.messages || [])].reverse().find((item) => item.editing);
+    if (!message) return;
+    const kind = act === 'ai-food-servings' ? 'food' : act === 'ai-ex-sets' ? 'sets' : act === 'ai-ex-reps' ? 'reps' : 'weight';
+    setAiNumber(message, kind, Number(el.dataset.index), el.value);
+    return;
+  }
   if (act === 'set-field') {
     const ex = state.activeWorkout?.exercises[Number(el.dataset.ei)];
     const set = ex?.sets[Number(el.dataset.si)];
@@ -2418,6 +2658,15 @@ function onSubmit(event) {
 
 function onKey(event) {
   if (event.key === 'Escape') dismissSheet();
+  if (
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    ui.sheet?.type === 'ai-chat' &&
+    event.target?.dataset?.act === 'ai-draft'
+  ) {
+    event.preventDefault();
+    submitAiChat();
+  }
 }
 
 function keyboardOverlap() {

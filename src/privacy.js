@@ -37,6 +37,7 @@ export function renderPrivacy({ fromApp = false } = {}) {
         <h2>Where it is stored</h2>
         <p>If you are not signed in, diary, goals, workouts, plans, and starter answers stay on that device (the browser, the iPhone app, or the Android app). They are not sent to PepStep.</p>
         <p>When you search foods, the words you type, and a barcode if you enter one, are sent to Supabase to look up the shared food catalog. That search is not saved as part of your diary. The catalog is a shared list, not your personal log.</p>
+        <p><strong>A sentence you type or speak into Log it, if you are signed in and that parser is connected.</strong> The sentence is sent to Supabase and then to the language-model provider configured for PepStep (OpenAI, Anthropic, or Google) so it can be turned into foods and exercises. Calories and macros still come from the food catalog. The preview parser used when you are signed out stays on the device and does not make that call. Questions about medication, peptides, dosing, or weight-loss drugs are refused on the device and are not sent as a request for advice. Voice in the website preview is transcribed by the browser on the device. The iPhone and Android apps are planned to use on-device speech recognition.</p>
         <p>If you are signed in, those same logs and starter answers are saved to your account and synced through Supabase so another signed-in device can load them. When you sign in, PepStep combines the logs already on the device with the logs in the account.</p>
         <p>Apple Health data stays on the iPhone either way. Health Connect data stays on the Android phone either way.</p>
 
@@ -49,13 +50,14 @@ export function renderPrivacy({ fromApp = false } = {}) {
 
         <h2>How to delete your account</h2>
         <p>Open the More tab while you are signed in and tap <strong>Delete account</strong>. PepStep asks you to confirm twice. The warning says this permanently deletes your account and all synced diary and workout data, and that it cannot be undone.</p>
-        <p>When you confirm, PepStep deletes the sign-in and the synced records (profile, including starter answers, diary days, custom foods, custom exercises, workout sessions, and workout plans), signs you out, and clears PepStep data stored on that device, including starter answers and the Apple Health cache or the Health Connect cache. The connection inside PepStep is turned off so that cache is not filled again until you connect it. Data that remains in the Apple Health app, or in Health Connect, is left as it is.</p>
+        <p>When you confirm, PepStep deletes the sign-in and the synced records (profile, including starter answers, diary days, custom foods, custom exercises, workout sessions, workout plans, and chat log events), signs you out, and clears PepStep data stored on that device, including starter answers and the Apple Health cache or the Health Connect cache. The connection inside PepStep is turned off so that cache is not filled again until you connect it. Data that remains in the Apple Health app, or in Health Connect, is left as it is.</p>
         <p>You can also email <a href="mailto:support@pepstepguide.com">support@pepstepguide.com</a> and ask us to delete the account.</p>
         <p>Signing out leaves the copy on that device in place. Clear data (also on the More tab) removes diary, workout, and starter-answer data and, when you are signed in, the synced copy. It does not delete the sign-in. Delete account does.</p>
 
         <h2>Service providers</h2>
         <ul>
           <li><strong>Supabase</strong> hosts sign-in and the database that stores your account and synced diary, food, and workout logs.</li>
+          <li><strong>OpenAI, Anthropic, or Google</strong> may receive a sentence you submit in Log it, only when you are signed in and that parser is connected. The provider is the one set for the PepStep function. The preview parser does not send the sentence.</li>
           <li><strong>Vercel</strong> hosts the PepStep website at pep-step-app.vercel.app.</li>
           <li><strong>Apple</strong> provides HealthKit on the iPhone. PepStep reads the types listed above on the device.</li>
           <li><strong>Google</strong> provides Health Connect on Android. PepStep reads the types listed above on the device. Health Connect is included on Android 14 and later, and installed from the Play Store on earlier versions.</li>

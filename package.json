@@ -19,6 +19,7 @@
     "check-program": "node scripts/check-program.js",
     "check-custom": "node scripts/check-custom.js",
     "check-food-search": "node scripts/check-food-search.js",
+    "check-ai": "node scripts/check-ai-log.js",
     "check-onboarding": "node scripts/check-onboarding.js",
     "check-workout-day": "node scripts/check-workout-day.js"
   },
