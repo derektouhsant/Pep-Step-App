@@ -9,6 +9,7 @@ import {
   todayISO,
   weekdayLetter,
 } from '../utils.js';
+import { workoutDay } from '../workoutDay.js';
 import { workoutTreadmillLines } from '../data/treadmill.js';
 import { isHealthConnect } from '../health/copy.js';
 import { formatMiles, visibleHealthWorkouts } from '../health/model.js';
@@ -51,9 +52,11 @@ export function firstEmptyMeal(day) {
 export function workoutDaySet(state) {
   const set = new Set();
   for (const w of state.workoutHistory || []) {
-    if (w.finishedAt) set.add(isoFromTs(w.finishedAt));
+    const day = workoutDay(w);
+    if (day) set.add(day);
   }
-  if (state.activeWorkout?.startedAt) set.add(isoFromTs(state.activeWorkout.startedAt));
+  const activeDay = workoutDay(state.activeWorkout);
+  if (activeDay) set.add(activeDay);
   return set;
 }
 
@@ -80,7 +83,7 @@ export function todayWorkoutStatus(state, today) {
   if (active) {
     return { kind: 'progress', label: 'In progress', workout: active };
   }
-  const finishedToday = (state.workoutHistory || []).find((w) => w.finishedAt && isoFromTs(w.finishedAt) === today);
+  const finishedToday = (state.workoutHistory || []).find((w) => workoutDay(w) === today);
   if (finishedToday) {
     return { kind: 'done', label: 'Finished', workout: finishedToday };
   }

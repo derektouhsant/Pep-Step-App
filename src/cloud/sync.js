@@ -6,6 +6,7 @@ import {
   rowToCustomExercise,
 } from '../customItems.js';
 import { defaultState } from '../storage.js';
+import { explicitWorkoutDay, isMissingWorkoutDayColumn, workoutDay } from '../workoutDay.js';
 import { DELETE_ACCOUNT_NOT_INSTALLED, isDeleteAccountMissing } from './deleteAccountError.js';
 import { getSupabase, isCloudConfigured } from './supabase.js';
 import { mergeStates } from './merge.js';
@@ -22,6 +23,7 @@ const syncInfo = {
   error: '',
   a2hsDismissed: false,
   customExercisesRemote: null,
+  workoutDayRemote: null,
 };
 
 let hooks = {
@@ -135,13 +137,60 @@ function noteCustomExerciseTable(error) {
   return true;
 }
 
+const SESSION_COLUMNS = 'id,name,plan_id,started_at,finished_at,exercises';
+
+function sessionRow(userId, workout, now, { finished = true } = {}) {
+  const row = {
+    id: workout.id,
+    user_id: userId,
+    name: workout.name || 'Workout',
+    plan_id: workout.planId || null,
+    started_at: toIso(workout.startedAt),
+    finished_at: finished ? toIso(workout.finishedAt) : null,
+    exercises: workout.exercises || [],
+    updated_at: now,
+  };
+  if (syncInfo.workoutDayRemote !== false) {
+    const day = workoutDay(workout);
+    if (day) row.day = day;
+  }
+  return row;
+}
+
+async function loadWorkoutSessions(supabase, userId) {
+  const withDay = await supabase
+    .from('workout_sessions')
+    .select(`${SESSION_COLUMNS},day`)
+    .eq('user_id', userId);
+  if (!isMissingWorkoutDayColumn(withDay.error)) {
+    if (!withDay.error) syncInfo.workoutDayRemote = true;
+    return withDay;
+  }
+  syncInfo.workoutDayRemote = false;
+  return supabase.from('workout_sessions').select(SESSION_COLUMNS).eq('user_id', userId);
+}
+
+async function upsertWorkoutSessions(supabase, rows) {
+  if (!rows.length) return;
+  const { error } = await supabase.from('workout_sessions').upsert(rows, { onConflict: 'user_id,id' });
+  if (!isMissingWorkoutDayColumn(error)) {
+    if (!error && rows.some((row) => row.day)) syncInfo.workoutDayRemote = true;
+    throwIfError(error, 'Could not save workouts');
+    return;
+  }
+  syncInfo.workoutDayRemote = false;
+  const slim = rows.map(({ day, ...rest }) => rest);
+  const retry = await supabase.from('workout_sessions').upsert(slim, { onConflict: 'user_id,id' });
+  throwIfError(retry.error, 'Could not save workouts');
+}
+
 export async function cloudStateFromTables(supabase, userId) {
   const [profileRes, daysRes, foodsRes, exercisesRes, sessionsRes, plansRes] = await Promise.all([
     supabase.from('profiles').select('goals,last_sets,updated_at').eq('user_id', userId).maybeSingle(),
     supabase.from('diary_days').select('day,water,meals').eq('user_id', userId),
     supabase.from('custom_foods').select('id,name,serving,calories,carbs,protein,fat').eq('user_id', userId),
     supabase.from('custom_exercises').select('id,name,body_part,log').eq('user_id', userId),
-    supabase.from('workout_sessions').select('id,name,plan_id,started_at,finished_at,exercises').eq('user_id', userId),
+    loadWorkoutSessions(supabase, userId),
     supabase.from('workout_plans').select('id,name,source,exercises,created_at').eq('user_id', userId),
   ]);
 
@@ -174,6 +223,7 @@ export async function cloudStateFromTables(supabase, userId) {
       planId: row.plan_id || undefined,
       startedAt: toMillis(row.started_at),
       finishedAt: toMillis(row.finished_at),
+      day: explicitWorkoutDay(row.day) || undefined,
       exercises: row.exercises || [],
     }))
     .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))
@@ -207,6 +257,7 @@ export async function cloudStateFromTables(supabase, userId) {
         name: activeRow.name,
         planId: activeRow.plan_id || undefined,
         startedAt: toMillis(activeRow.started_at),
+        day: explicitWorkoutDay(activeRow.day) || undefined,
         exercises: activeRow.exercises || [],
       }
     : null;
@@ -299,34 +350,13 @@ export async function pushStateToCloud(supabase, userId, state) {
     }
   }
 
-  const historyRows = (state.workoutHistory || []).map((w) => ({
-    id: w.id,
-    user_id: userId,
-    name: w.name || 'Workout',
-    plan_id: w.planId || null,
-    started_at: toIso(w.startedAt),
-    finished_at: toIso(w.finishedAt),
-    exercises: w.exercises || [],
-    updated_at: now,
-  }));
+  const historyRows = (state.workoutHistory || []).map((w) => sessionRow(userId, w, now));
   const active = state.activeWorkout;
   const sessionRows = [...historyRows];
   if (active?.id && !historyRows.some((row) => row.id === active.id)) {
-    sessionRows.push({
-      id: active.id,
-      user_id: userId,
-      name: active.name || 'Workout',
-      plan_id: active.planId || null,
-      started_at: toIso(active.startedAt),
-      finished_at: null,
-      exercises: active.exercises || [],
-      updated_at: now,
-    });
+    sessionRows.push(sessionRow(userId, active, now, { finished: false }));
   }
-  if (sessionRows.length) {
-    const { error } = await supabase.from('workout_sessions').upsert(sessionRows, { onConflict: 'user_id,id' });
-    throwIfError(error, 'Could not save workouts');
-  }
+  await upsertWorkoutSessions(supabase, sessionRows);
   await deleteMissing(
     supabase,
     'workout_sessions',
