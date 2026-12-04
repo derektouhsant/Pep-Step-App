@@ -21,7 +21,7 @@ for (const phrase of [
   'December 4, 2026',
   'family-owned and veteran-owned',
   'support@pepstepguide.com',
-  'magic link',
+  'sign-in link',
   'Supabase',
   'Vercel',
   'does not sell',

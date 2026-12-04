@@ -18,8 +18,8 @@ const DAY_SLOTS = {
   6: [0, 1, 2, 4, 5, 6],
 };
 
-const SESSION_COUNT = { 15: 3, 30: 4, 45: 5, 60: 6 };
-const CARDIO_MINUTES = { 15: 5, 30: 10, 45: 15, 60: 20 };
+const SESSION_COUNT = { 15: 3, 30: 4, 45: 5, 60: 6, 90: 8 };
+const CARDIO_MINUTES = { 15: 5, 30: 10, 45: 15, 60: 20, 90: 30 };
 
 function strengthDays(answers) {
   const equip = answers.equipment || 'home-none';
@@ -31,6 +31,10 @@ function strengthDays(answers) {
       { id: 'glute-bridge', harder: experienced ? { id: 'single-leg-glute-bridge', fromWeek: 5, reps: 8 } : null },
       { id: 'wall-sit', hold: true },
       { id: 'bodyweight-calf-raise' },
+      { id: 'sissy-squat' },
+      { id: 'donkey-kick' },
+      { id: 'frog-pump' },
+      { id: 'fire-hydrant' },
     ],
     upper: [
       { id: newbie ? 'incline-push-up' : 'push-up', harder: newbie ? null : null },
@@ -38,12 +42,19 @@ function strengthDays(answers) {
       { id: 'bird-dog' },
       { id: 'dead-bug' },
       { id: 'plank', hold: true },
+      { id: 'inverted-row' },
+      { id: 'hollow-hold', hold: true },
+      { id: 'side-plank', hold: true },
     ],
     full: [
       { id: 'squat-to-reach' },
       { id: newbie ? 'modified-burpee' : 'burpee' },
       { id: 'side-plank', hold: true },
       { id: 'superman-hold', hold: true },
+      { id: 'bodyweight-squat' },
+      { id: 'wall-sit', hold: true },
+      { id: 'incline-push-up' },
+      { id: 'bodyweight-calf-raise' },
     ],
   };
   const weights = {
@@ -52,18 +63,28 @@ function strengthDays(answers) {
       { id: 'reverse-lunge' },
       { id: 'dumbbell-hip-thrust' },
       { id: 'bodyweight-calf-raise' },
+      { id: 'bodyweight-squat' },
+      { id: 'wall-sit', hold: true },
+      { id: 'step-up' },
     ],
     upper: [
       { id: 'dumbbell-bench-press' },
       { id: 'one-arm-dumbbell-row' },
       { id: answers.skipMoves?.includes('overhead') ? 'bench-dip' : 'lateral-raise' },
       { id: 'plank', hold: true },
+      { id: 'bench-dip' },
+      { id: 'inverted-row' },
+      { id: 'dead-bug' },
     ],
     full: [
       { id: 'step-up' },
       { id: 'goblet-squat' },
       { id: 'dead-bug' },
       { id: newbie ? 'modified-burpee' : 'burpee' },
+      { id: 'reverse-lunge' },
+      { id: 'plank', hold: true },
+      { id: 'bodyweight-calf-raise' },
+      { id: 'wall-sit', hold: true },
     ],
   };
   const gym = {
@@ -72,18 +93,29 @@ function strengthDays(answers) {
       { id: 'romanian-deadlift' },
       { id: 'reverse-lunge' },
       { id: 'leg-press' },
+      { id: 'goblet-squat' },
+      { id: 'bodyweight-calf-raise' },
+      { id: 'wall-sit', hold: true },
     ],
     upper: [
       { id: 'dumbbell-bench-press' },
       { id: 'lat-pulldown' },
       { id: answers.skipMoves?.includes('overhead') ? 'one-arm-dumbbell-row' : 'dumbbell-shoulder-press' },
       { id: 'plank', hold: true },
+      { id: 'seated-cable-row' },
+      { id: 'bench-dip' },
+      { id: 'dead-bug' },
+      { id: 'inverted-row' },
     ],
     full: [
       { id: 'goblet-squat' },
       { id: 'step-up' },
       { id: 'seated-cable-row' },
       { id: 'dead-bug' },
+      { id: 'reverse-lunge' },
+      { id: 'lat-pulldown' },
+      { id: 'plank', hold: true },
+      { id: 'bodyweight-calf-raise' },
     ],
   };
   const table = equip === 'gym' ? gym : equip === 'home-weights' ? weights : home;
@@ -173,7 +205,15 @@ export function personalizedTemplate(answers) {
     level: answers.experience === 'experienced' ? 'Experienced' : answers.experience === 'some' ? 'Some experience' : 'New to training',
     split: `${days} days a week`,
     cycle: cycleFor(answers),
-    weekPlan: PROGRAM_TEMPLATE.weekPlan.map((row) => ({ ...row })),
+    weekPlan: PROGRAM_TEMPLATE.weekPlan.map((row) => {
+      const minutes = CARDIO_MINUTES[Number(answers.sessionMinutes)];
+      const extraSet = Number(answers.sessionMinutes) >= 90 && !row.recovery ? 1 : 0;
+      return {
+        ...row,
+        sets: (row.sets || 2) + extraSet,
+        cardioMinutes: minutes || row.cardioMinutes,
+      };
+    }),
   };
 }
 
@@ -181,10 +221,20 @@ export function buildPersonalizedPlan(answers, { startDate, id, generation } = {
   return expandTemplate(personalizedTemplate(answers), { startDate, id, generation });
 }
 
+function friendlyDate(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  if (![y, m, d].every((n) => Number.isFinite(n))) return '';
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export function previewWeek(plan, startDate) {
   const days = plan?.exercises?.weeks?.[0]?.days || [];
   return days.map((day, index) => ({
-    date: startDate ? addDays(startDate, index) : '',
+    date: startDate ? friendlyDate(addDays(startDate, index)) : '',
     name: day.rest ? 'Rest' : day.name || 'Workout',
     rest: Boolean(day.rest),
     exercises: (day.exercises || []).map((exercise) => exercise.name),

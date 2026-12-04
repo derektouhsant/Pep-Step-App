@@ -8,6 +8,7 @@ import {
 import { normalizeOnboarding } from '../onboarding.js';
 import { defaultState } from '../storage.js';
 import { DELETE_ACCOUNT_NOT_INSTALLED, isDeleteAccountMissing } from './deleteAccountError.js';
+import { friendlyAuthError, validEmail } from './passwordRules.js';
 import { loadProfile, saveProfile } from './profile.js';
 import { getSupabase, isCloudConfigured } from './supabase.js';
 import { mergeStates } from './merge.js';
@@ -25,6 +26,7 @@ const syncInfo = {
   a2hsDismissed: false,
   customExercisesRemote: null,
   authReady: !isCloudConfigured(),
+  passwordRecovery: false,
 };
 
 let hooks = {
@@ -453,6 +455,7 @@ function parseAuthCallback(url) {
     code: parsed.searchParams.get('code') || hash.get('code'),
     accessToken: hash.get('access_token'),
     refreshToken: hash.get('refresh_token'),
+    type: parsed.searchParams.get('type') || hash.get('type') || '',
     error:
       parsed.searchParams.get('error_description') ||
       hash.get('error_description') ||
@@ -480,7 +483,10 @@ async function completeNativeAuth(url) {
       handledAuthCodes.delete(parsed.code);
       setStatus('error', error.message || 'Could not finish sign-in');
       hooks.onChange();
+      return;
     }
+    if (parsed.type === 'recovery') syncInfo.passwordRecovery = true;
+    hooks.onChange();
     return;
   }
   if (parsed.accessToken && parsed.refreshToken) {
@@ -491,7 +497,10 @@ async function completeNativeAuth(url) {
     if (error) {
       setStatus('error', error.message || 'Could not finish sign-in');
       hooks.onChange();
+      return;
     }
+    if (parsed.type === 'recovery') syncInfo.passwordRecovery = true;
+    hooks.onChange();
   }
 }
 
@@ -522,7 +531,48 @@ export async function sendMagicLink(email) {
       shouldCreateUser: true,
     },
   });
-  if (error) throw error;
+  if (error) throw new Error(friendlyAuthError(error));
+}
+
+function requireCloudEmail(email) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Cloud sync is not configured');
+  const trimmed = validEmail(email);
+  if (!trimmed) throw new Error('Enter a valid email');
+  return { supabase, email: trimmed };
+}
+
+export async function signUpWithPassword(email, password) {
+  const { supabase, email: trimmed } = requireCloudEmail(email);
+  const { data, error } = await supabase.auth.signUp({
+    email: trimmed,
+    password,
+    options: { emailRedirectTo: authRedirectTo() },
+  });
+  if (error) throw new Error(friendlyAuthError(error));
+  return { needsConfirmation: !data?.session };
+}
+
+export async function signInWithPassword(email, password) {
+  const { supabase, email: trimmed } = requireCloudEmail(email);
+  const { error } = await supabase.auth.signInWithPassword({ email: trimmed, password });
+  if (error) throw new Error(friendlyAuthError(error));
+}
+
+export async function sendPasswordReset(email) {
+  const { supabase, email: trimmed } = requireCloudEmail(email);
+  const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
+    redirectTo: authRedirectTo(),
+  });
+  if (error) throw new Error(friendlyAuthError(error));
+}
+
+export async function updatePassword(password) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Cloud sync is not configured');
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(friendlyAuthError(error));
+  syncInfo.passwordRecovery = false;
 }
 
 export async function deleteOwnAccount() {
@@ -584,6 +634,13 @@ export async function initCloud(options) {
   }
 
   listenForNativeAuth();
+  try {
+    const search = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+    if ((search.get('type') || hash.get('type')) === 'recovery') syncInfo.passwordRecovery = true;
+  } catch {
+    /* ignore */
+  }
 
   const authReadyTimer = setTimeout(() => {
     if (syncInfo.authReady) return;
@@ -595,6 +652,11 @@ export async function initCloud(options) {
     clearTimeout(authReadyTimer);
     syncInfo.authReady = true;
     applySession(session);
+    if (event === 'PASSWORD_RECOVERY') {
+      syncInfo.passwordRecovery = true;
+      hooks.onChange();
+      return;
+    }
     if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
       if (session?.user) await hydrateFromCloud();
       else hooks.onChange();

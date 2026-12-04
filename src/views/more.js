@@ -84,7 +84,7 @@ export function renderAccount(cloud, ui, privacyHref = '/privacy') {
           <strong>Signed in</strong>
           <span class="sync-pill ${tone}" data-sync-pill>${esc(status)}</span>
         </div>
-        <p class="disclaimer">${esc(cloud.user.email || 'Magic link session')}</p>
+        <p class="disclaimer">${esc(cloud.user.email || 'Signed in')}</p>
         <p class="muted">${esc(syncTime(cloud) || 'Backing up diary, goals, and workouts.')}</p>
         ${cloud.error ? `<p class="warn">${esc(cloud.error)}</p>` : ''}
         <button type="button" class="steel-btn" style="width:100%;margin-top:12px" data-act="sync-now">Sync now</button>
@@ -101,14 +101,25 @@ export function renderAccount(cloud, ui, privacyHref = '/privacy') {
         <span class="sync-pill ${tone}" data-sync-pill>${esc(status)}</span>
       </div>
       ${ui.accountNotice ? `<p class="account-notice" data-account-notice>${esc(ui.accountNotice)}</p>` : ''}
-      <p class="disclaimer">Sign in with a magic link to sync diary and workouts across devices. Until then, this browser keeps an offline localStorage copy.</p>
+      <p class="disclaimer">Sign in to sync diary and workouts across devices. Until then, this browser keeps an offline copy.</p>
+      ${ui.accountNotice ? '' : ''}
       <form data-auth-form>
       <div class="field">
         <label for="auth-email">Email</label>
         <input id="auth-email" type="email" inputmode="email" autocomplete="email" data-keep="auth-email" data-act="auth-email" placeholder="you@email.com" value="${esc(ui.authEmail || '')}" />
       </div>
-      <button class="primary-btn" type="submit">Email me a magic link</button>
+      <div class="field">
+        <label for="more-password">Password</label>
+        <div class="password-row">
+          <input id="more-password" type="${ui.authShowPassword ? 'text' : 'password'}" autocomplete="current-password" data-keep="auth-password" data-act="auth-password" value="${esc(ui.authPassword || '')}" />
+          <button type="button" class="text-btn" data-act="toggle-password" data-which="auth-password">${ui.authShowPassword ? 'Hide' : 'Show'}</button>
+        </div>
+      </div>
+      <button class="primary-btn" type="submit">Sign in</button>
       </form>
+      <button type="button" class="text-btn onboard-quiet" data-act="more-forgot">Forgot password?</button>
+      <button type="button" class="text-btn onboard-quiet" data-act="more-email-link">Email me a link</button>
+      ${ui.onboardNotice ? `<p class="warn" style="margin-top:12px">${esc(ui.onboardNotice)}</p>` : ''}
       ${cloud.error ? `<p class="warn" style="margin-top:12px">${esc(cloud.error)}</p>` : ''}
       <p class="disclaimer" style="margin-top:14px">${privacyLink(privacyHref)}</p>
     </section>

@@ -108,11 +108,10 @@ function ageScreen(draft, notice) {
 function sexScreen(draft) {
   return shell({
     stepId: 'sex',
-    title: 'Which should the calorie formula use?',
-    lead: 'Male or female. This is only for the calorie estimate.',
+    title: "What's your gender?",
     body: choiceButtons('sex', [
-      { id: 'female', label: 'Female' },
       { id: 'male', label: 'Male' },
+      { id: 'female', label: 'Female' },
     ], draft.sex),
   });
 }
@@ -314,16 +313,91 @@ function previewScreen(plan, startDate, { edit }) {
   });
 }
 
-function authScreen({ mode, notice, sending, sent, email, privacyHref }) {
+function passwordField({ id, label, value, show, autocomplete, error, act }) {
+  return `
+    <div class="field">
+      <label for="${id}">${label}</label>
+      <div class="password-row">
+        <input id="${id}" type="${show ? 'text' : 'password'}" autocomplete="${autocomplete}" data-keep="${act}" data-act="${act}" value="${esc(value || '')}" />
+        <button type="button" class="text-btn" data-act="toggle-password" data-which="${act}">${show ? 'Hide' : 'Show'}</button>
+      </div>
+      ${error ? `<p class="field-error" data-field-error>${esc(error)}</p>` : ''}
+    </div>
+  `;
+}
+
+function authScreen({ mode, notice, sending, sent, sentKind, email, privacyHref, password, password2, showPassword, showPassword2, fieldErrors = {} }) {
   const privacy = `<a class="privacy-inline" href="${esc(privacyHref)}" data-act="open-privacy">Privacy policy</a>`;
   const signup = mode === 'signup';
+  if (mode === 'forgot') {
+    return shell({
+      stepId: 'forgot',
+      title: 'Forgot password?',
+      lead: sent
+        ? `Check your email for a link to set a new password${email ? ` (${esc(email)})` : ''}.`
+        : 'We will email you a link to choose a new password.',
+      showBack: true,
+      body: sent
+        ? ''
+        : `
+        <form data-onboard-auth data-intent="forgot">
+          <div class="field">
+            <label for="onboard-email">Email</label>
+            <input id="onboard-email" type="email" inputmode="email" autocomplete="email" data-act="auth-email" placeholder="you@email.com" value="${esc(email || '')}" />
+            ${fieldErrors.email ? `<p class="field-error" data-field-error>${esc(fieldErrors.email)}</p>` : ''}
+          </div>
+          <button class="primary-btn" type="submit" ${sending ? 'disabled' : ''}>${sending ? 'Sending…' : 'Send reset email'}</button>
+        </form>
+      `,
+      notice,
+      action: sent ? `<button type="button" class="primary-btn" data-act="onboard-enter">Continue to PepStep</button>` : `<p class="disclaimer">${privacy}</p>`,
+    });
+  }
+  if (mode === 'reset') {
+    return shell({
+      stepId: 'reset',
+      title: 'Set a new password',
+      lead: 'Choose a password with at least 8 characters.',
+      showBack: false,
+      body: `
+        <form data-onboard-auth data-intent="reset">
+          ${passwordField({
+            id: 'auth-new-password',
+            label: 'New password',
+            value: password,
+            show: showPassword,
+            autocomplete: 'new-password',
+            error: fieldErrors.password,
+            act: 'auth-password',
+          })}
+          ${passwordField({
+            id: 'auth-confirm-reset',
+            label: 'Confirm password',
+            value: password2,
+            show: showPassword2,
+            autocomplete: 'new-password',
+            error: fieldErrors.confirm,
+            act: 'auth-password2',
+          })}
+          <button class="primary-btn" type="submit" ${sending ? 'disabled' : ''}>${sending ? 'Saving…' : 'Save password'}</button>
+        </form>
+      `,
+      notice,
+    });
+  }
   if (sent) {
+    const confirm = sentKind === 'confirm';
+    const link = sentKind === 'link';
     return shell({
       stepId: signup ? 'signup' : 'signin',
       title: 'Check your email',
-      lead: `${signup ? 'We sent a link to create your account' : 'We sent a sign-in link'}${email ? ` to ${esc(email)}` : ''}. You can use PepStep while you wait.`,
+      lead: confirm
+        ? `Check your email to confirm your account${email ? ` (${esc(email)})` : ''}. Then you can sign in.`
+        : link
+          ? `Check your email for a sign-in link${email ? ` (${esc(email)})` : ''}. You can use PepStep while you wait.`
+          : `Check your email${email ? ` (${esc(email)})` : ''}.`,
       showBack: false,
-      body: notice ? `<p class="account-notice" data-onboard-notice>${esc(notice)}</p>` : '',
+      body: '',
       action: `<button type="button" class="primary-btn" data-act="onboard-enter">Continue to PepStep</button><p class="disclaimer">${privacy}</p>`,
     });
   }
@@ -331,17 +405,41 @@ function authScreen({ mode, notice, sending, sent, email, privacyHref }) {
     stepId: signup ? 'signup' : 'signin',
     title: signup ? 'Create your account' : 'Sign in',
     lead: signup
-      ? 'Save your diary, calorie goal, and plan. We email you a link. No password.'
-      : 'Use the email on your PepStep account. We will send a sign-in link. No password.',
+      ? 'Save your diary, calorie goal, and plan. An account is optional.'
+      : 'Use the email and password on your PepStep account.',
     showBack: true,
     body: `
       <form data-onboard-auth data-intent="${signup ? 'signup' : 'signin'}">
         <div class="field">
           <label for="onboard-email">Email</label>
           <input id="onboard-email" type="email" inputmode="email" autocomplete="email" data-act="auth-email" placeholder="you@email.com" value="${esc(email || '')}" />
+          ${fieldErrors.email ? `<p class="field-error" data-field-error>${esc(fieldErrors.email)}</p>` : ''}
         </div>
-        <button class="primary-btn" type="submit" ${sending ? 'disabled' : ''}>${sending ? 'Sending link…' : signup ? 'Create account' : 'Email me a magic link'}</button>
+        ${passwordField({
+          id: signup ? 'signup-password' : 'signin-password',
+          label: 'Password',
+          value: password,
+          show: showPassword,
+          autocomplete: signup ? 'new-password' : 'current-password',
+          error: fieldErrors.password,
+          act: 'auth-password',
+        })}
+        ${
+          signup
+            ? passwordField({
+                id: 'signup-confirm',
+                label: 'Confirm password',
+                value: password2,
+                show: showPassword2,
+                autocomplete: 'new-password',
+                error: fieldErrors.confirm,
+                act: 'auth-password2',
+              })
+            : `<button type="button" class="text-btn onboard-quiet" data-act="onboard-forgot">Forgot password?</button>`
+        }
+        <button class="primary-btn" type="submit" ${sending ? 'disabled' : ''}>${sending ? 'Please wait…' : signup ? 'Create account' : 'Sign in'}</button>
       </form>
+      <button type="button" class="text-btn onboard-quiet" data-act="onboard-email-link">Email me a link</button>
       ${
         signup
           ? `<button type="button" class="onboard-secondary" data-act="onboard-go-signin">Sign in instead</button>`
@@ -374,12 +472,31 @@ export function renderOnboarding({
   sending = false,
   sent = false,
   email = '',
+  password = '',
+  password2 = '',
+  showPassword = false,
+  showPassword2 = false,
+  fieldErrors = {},
+  sentKind = '',
   edit = '',
   plan = null,
   startDate = '',
 } = {}) {
-  if (panel === 'signin') {
-    return authScreen({ mode: 'signin', notice, sending, sent, email, privacyHref });
+  if (panel === 'signin' || panel === 'forgot' || panel === 'reset') {
+    return authScreen({
+      mode: panel,
+      notice,
+      sending,
+      sent,
+      sentKind,
+      email,
+      privacyHref,
+      password,
+      password2,
+      showPassword,
+      showPassword2,
+      fieldErrors,
+    });
   }
   const index = Math.min(Math.max(Number(stepIndex) || 0, 0), ONBOARDING_FLOW.length - 1);
   const step = ONBOARDING_FLOW[index];
@@ -425,6 +542,7 @@ export function renderOnboarding({
       { id: '30', label: '30 min' },
       { id: '45', label: '45 min' },
       { id: '60', label: '60 min' },
+      { id: '90', label: '90 min' },
     ], draft.sessionMinutes == null ? '' : String(draft.sessionMinutes), { skip: true });
   }
   if (step.id === 'equipment') {
@@ -447,5 +565,18 @@ export function renderOnboarding({
   }
   if (step.id === 'skip-moves') return skipMovesScreen(draft);
   if (step.id === 'preview') return previewScreen(plan, startDate, { edit });
-  return authScreen({ mode: 'signup', notice, sending, sent, email, privacyHref });
+  return authScreen({
+    mode: 'signup',
+    notice,
+    sending,
+    sent,
+    sentKind,
+    email,
+    privacyHref,
+    password,
+    password2,
+    showPassword,
+    showPassword2,
+    fieldErrors,
+  });
 }

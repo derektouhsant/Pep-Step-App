@@ -127,7 +127,7 @@ export function normalizeAnswers(raw) {
     trainGoal: ['strength', 'endurance', 'fitness', 'mobility'].includes(source.trainGoal) ? source.trainGoal : '',
     experience: ['new', 'some', 'experienced'].includes(source.experience) ? source.experience : '',
     planDays: planDays >= 2 && planDays <= 6 ? planDays : null,
-    sessionMinutes: [15, 30, 45, 60].includes(sessionMinutes) ? sessionMinutes : null,
+    sessionMinutes: [15, 30, 45, 60, 90].includes(sessionMinutes) ? sessionMinutes : null,
     equipment: ['home-none', 'home-weights', 'gym', 'outdoors'].includes(source.equipment) ? source.equipment : '',
     cardio: ['walking', 'running', 'cycling', 'rowing', 'treadmill', 'none'].includes(source.cardio) ? source.cardio : '',
     skipMoves: skip.includes('none') ? ['none'] : [...new Set(skip)],

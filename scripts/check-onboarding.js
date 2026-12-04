@@ -7,6 +7,7 @@ import { buildPersonalizedPlan, personalizedTemplate, previewWeek } from '../src
 import { buildProgramPlan } from '../src/program.js';
 import { renderPrivacy } from '../src/privacy.js';
 import { defaultState } from '../src/storage.js';
+import { friendlyAuthError, validateNewPassword } from '../src/cloud/passwordRules.js';
 import { activityMultiplier, maintenanceCalories, dailyTarget } from '../src/tdee.js';
 import { renderMore } from '../src/views/more.js';
 import { renderOnboarding } from '../src/views/onboarding.js';
@@ -71,7 +72,7 @@ assertClean('choice', choice);
 
 for (const [index, id, text] of [
   [1, 'age', 'How old are you?'],
-  [2, 'sex', 'calorie formula'],
+  [2, 'sex', "What's your gender?"],
   [3, 'height', 'lb / ft'],
   [4, 'weight', 'Pounds'],
   [5, 'activity', 'Sedentary'],
@@ -109,9 +110,11 @@ assert(trainingDays.every((day) => day.exercises.some((entry) => entry.id === 'h
 const plan = buildPersonalizedPlan(answers, { startDate: '2026-12-04', id: 'p1', generation: 3 });
 assert(plan.exercises.startDate === '2026-12-04', 'the plan starts on the given day');
 assert(plan.exercises.weeks.length === 16, 'the existing 16-week builder is used');
-assert(previewWeek(plan, '2026-12-04')[0].date === '2026-12-04', 'the preview starts this week');
+assert(previewWeek(plan, '2026-12-04')[0].date === 'Fri, Dec 4', 'the preview uses a friendly date');
 const preview = renderOnboarding({ stepIndex: 19, draft: answers, plan, startDate: '2026-12-04' });
-assert(preview.includes('Your week') && preview.includes('2026-12-04'), 'preview shows the week');
+assert(preview.includes('Your week') && preview.includes('Fri, Dec 4'), 'preview shows the week');
+assert(!preview.includes('2026-12-04'), 'preview does not show an ISO date');
+assert(renderOnboarding({ stepIndex: 2 }).includes('>Male<') && !renderOnboarding({ stepIndex: 2 }).includes('calorie formula'), 'gender screen is just the question and two options');
 assertClean('preview', preview);
 
 const signup = renderOnboarding({ stepIndex: 20 });
@@ -166,5 +169,29 @@ assert(more.includes('Recalculate') && more.includes('Rebuild my plan'), 'More c
 assert(renderPrivacy().includes('Calorie estimate'), 'privacy mentions the calorie estimate');
 assert(readFileSync(new URL('../supabase/migrations/003_onboarding.sql', import.meta.url), 'utf8').includes('onboarding jsonb'), 'migration adds the profile column');
 assert(calorieSummary(merged.onboarding, defaultState().goals).includes('1937'), 'More can show the saved estimate');
+
+const long = buildPersonalizedPlan({ ...answers, sessionMinutes: 90, skipMoves: [] }, { startDate: '2026-12-04', id: 'long', generation: 4 });
+const short = buildPersonalizedPlan({ ...answers, sessionMinutes: 30, skipMoves: [] }, { startDate: '2026-12-04', id: 'short', generation: 5 });
+const longDay = long.exercises.weeks[0].days.find((day) => !day.rest);
+const shortDay = short.exercises.weeks[0].days.find((day) => !day.rest);
+assert(longDay.exercises.length > shortDay.exercises.length, 'a 90 minute session includes more exercises');
+assert(
+  String(longDay.exercises.at(-1).reps) === '30' || longDay.exercises.at(-1).minutes === 30,
+  'a 90 minute session uses longer cardio'
+);
+assert(long.exercises.weeks[8].days.find((day) => !day.rest).exercises[0].sets === 4, 'a 90 minute session adds a set after the base plan');
+assert(renderOnboarding({ stepIndex: 15 }).includes('90 min'), 'session length offers 90 minutes');
+
+const signupForm = renderOnboarding({ stepIndex: 20 });
+assert(signupForm.includes('Create account') && signupForm.includes('Confirm password') && signupForm.includes('Email me a link'), 'sign up asks for a password and still offers an email link');
+assert(!signupForm.includes('magic link'), 'sign up does not say magic link');
+const signin = renderOnboarding({ panel: 'signin' });
+assert(signin.includes('>Sign in<') && signin.includes('Forgot password?') && signin.includes('Email me a link'), 'sign in uses a password and offers an email link');
+const forgot = renderOnboarding({ panel: 'forgot' });
+assert(forgot.includes('Forgot password?') && forgot.includes('Send reset email'), 'forgot password can email a reset link');
+assert(validateNewPassword('short', 'short') === 'Use at least 8 characters.', 'short passwords are rejected');
+assert(validateNewPassword('longenough', 'other') === 'Those passwords do not match.', 'mismatched passwords are rejected');
+assert(friendlyAuthError({ message: 'Invalid login credentials' }).includes('not right'), 'a wrong password gets a clear message');
+assert(friendlyAuthError({ message: 'User already registered' }).includes('already exists'), 'a duplicate email gets a clear message');
 
 console.log('onboarding checks ok');

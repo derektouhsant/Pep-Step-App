@@ -53,11 +53,16 @@ import { buildPersonalizedPlan } from './planBuild.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
 import { isGhostSheetDismiss } from './sheetTap.js';
+import { validateNewPassword } from './cloud/passwordRules.js';
 import {
   initCloud,
   getSyncInfo,
   schedulePush,
   sendMagicLink,
+  sendPasswordReset,
+  signInWithPassword,
+  signUpWithPassword,
+  updatePassword,
   signOut,
   endLocalSession,
   deleteOwnAccount,
@@ -88,6 +93,13 @@ const ui = {
   builderReturn: 'workout',
   browseReturn: 'home',
   authEmail: '',
+  authPassword: '',
+  authPassword2: '',
+  authShowPassword: false,
+  authShowPassword2: false,
+  authErrors: {},
+  authSentKind: '',
+  authScreen: '',
   screen: 'app',
   privacyFromApp: false,
   accountNotice: '',
@@ -702,6 +714,12 @@ function stepOnboardingBack() {
   latchOnboarding();
   ui.onboardNotice = '';
   ui.onboardSent = false;
+  if (ui.onboardPanel === 'forgot') {
+    ui.onboardPanel = 'signin';
+    ui.onboardSent = false;
+    ui.authSentKind = '';
+    return true;
+  }
   if (ui.onboardPanel === 'signin') {
     ui.onboardPanel = '';
     return true;
@@ -728,31 +746,86 @@ function stepOnboardingBack() {
   return false;
 }
 
+function authEmailValue() {
+  return (val('auth-email') || ui.authEmail || '').trim();
+}
+
+function saveAuthProgress() {
+  if (onboardingMode() !== 'flow' && !ui.onboardForce) return;
+  const draft = rememberEstimate(ensureOnboardDraft());
+  if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
+  if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
+  state.onboarding = buildOnboarding(draft.calorieTarget ? 'completed' : 'skipped', draft);
+  persist();
+}
+
 async function submitOnboardAuth(intent) {
   if (ui.onboardSending) return;
   latchOnboarding();
-  const email = (val('auth-email') || ui.authEmail || '').trim();
+  const email = authEmailValue();
   ui.authEmail = email;
-  ui.onboardSending = true;
+  ui.authErrors = {};
   ui.onboardNotice = '';
+  if (!email.includes('@')) {
+    ui.authErrors = { email: 'Enter a valid email.' };
+    render();
+    return;
+  }
+  if (intent === 'signup' || intent === 'reset') {
+    const message = validateNewPassword(ui.authPassword, ui.authPassword2);
+    if (message) {
+      ui.authErrors = message.includes('match') ? { confirm: message } : { password: message };
+      render();
+      return;
+    }
+  }
+  if (intent === 'signin' && !ui.authPassword) {
+    ui.authErrors = { password: 'Enter your password.' };
+    render();
+    return;
+  }
+  ui.onboardSending = true;
   render();
   try {
-    await sendMagicLink(email);
-    const draft = rememberEstimate(ensureOnboardDraft());
-    if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
-    if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
-    state.onboarding = buildOnboarding(draft.calorieTarget || intent === 'signup' ? 'completed' : 'skipped', draft);
-    persist();
-    ui.onboardSent = true;
-    ui.onboardForce = true;
-    ui.onboardPanel = intent === 'signup' ? '' : 'signin';
-    if (intent === 'signup') ui.onboardStep = signupStepIndex();
-    ui.onboardNotice =
-      intent === 'signup'
-        ? 'Check your email to create your account. You can use PepStep while you wait.'
-        : 'Check your email for a sign-in link. You can use PepStep while you wait.';
+    if (intent === 'forgot') {
+      await sendPasswordReset(email);
+      ui.onboardSent = true;
+      ui.authSentKind = 'reset';
+      ui.onboardNotice = 'Check your email for a link to set a new password.';
+    } else if (intent === 'reset') {
+      await updatePassword(ui.authPassword);
+      ui.authPassword = '';
+      ui.authPassword2 = '';
+      ui.authScreen = '';
+      toast('Password saved');
+    } else if (intent === 'link') {
+      await sendMagicLink(email);
+      saveAuthProgress();
+      ui.onboardSent = true;
+      ui.authSentKind = 'link';
+      ui.onboardForce = true;
+      ui.onboardNotice = 'Check your email for a sign-in link. You can use PepStep while you wait.';
+    } else if (intent === 'signup') {
+      const result = await signUpWithPassword(email, ui.authPassword);
+      saveAuthProgress();
+      ui.authPassword = '';
+      ui.authPassword2 = '';
+      if (result.needsConfirmation) {
+        ui.onboardSent = true;
+        ui.authSentKind = 'confirm';
+        ui.onboardForce = true;
+        ui.onboardNotice = 'Check your email to confirm your account.';
+      } else {
+        finishOnboarding('completed', { home: true });
+      }
+    } else {
+      await signInWithPassword(email, ui.authPassword);
+      ui.authPassword = '';
+      saveAuthProgress();
+      closeOnboarding({ home: true });
+    }
   } catch (err) {
-    ui.onboardNotice = err.message || 'Could not send the link';
+    ui.onboardNotice = err.message || 'Something went wrong. Try again.';
   } finally {
     ui.onboardSending = false;
     render();
@@ -767,6 +840,25 @@ export function render() {
     return;
   }
   const mode = onboardingMode();
+  if (getSyncInfo().passwordRecovery || ui.authScreen === 'reset' || ui.authScreen === 'forgot') {
+    document.title = ui.authScreen === 'forgot' && !getSyncInfo().passwordRecovery ? 'Forgot password — PepStep' : 'Set a new password — PepStep';
+    root.innerHTML = renderOnboarding({
+      panel: getSyncInfo().passwordRecovery || ui.authScreen === 'reset' ? 'reset' : 'forgot',
+      notice: ui.onboardNotice,
+      sending: ui.onboardSending,
+      sent: ui.onboardSent,
+      sentKind: ui.authSentKind,
+      email: ui.authEmail,
+      password: ui.authPassword,
+      password2: ui.authPassword2,
+      showPassword: ui.authShowPassword,
+      showPassword2: ui.authShowPassword2,
+      fieldErrors: ui.authErrors,
+      privacyHref: privacyHref(isNativeApp()),
+    });
+    restoreFocus();
+    return;
+  }
   if (mode === 'wait') {
     document.title = 'PepStep';
     root.innerHTML = renderOnboardingWait();
@@ -783,10 +875,17 @@ export function render() {
       sending: ui.onboardSending,
       sent: ui.onboardSent,
       email: ui.authEmail,
+      password: ui.authPassword,
+      password2: ui.authPassword2,
+      showPassword: ui.authShowPassword,
+      showPassword2: ui.authShowPassword2,
+      fieldErrors: ui.authErrors,
+      sentKind: ui.authSentKind,
       edit: ui.onboardEdit,
       plan: ui.onboardPlan,
       startDate: todayISO(),
     });
+    restoreFocus();
     return;
   }
   document.title = 'PepStep — Put a Pep in Your Step';
@@ -1823,6 +1922,14 @@ function onClick(event) {
       render();
     },
     'onboard-back'() {
+      if (ui.authScreen === 'forgot') {
+        ui.authScreen = '';
+        ui.onboardSent = false;
+        ui.authSentKind = '';
+        ui.onboardNotice = '';
+        render();
+        return;
+      }
       if (!stepOnboardingBack() && ui.onboardEdit) closeOnboarding();
       render();
     },
@@ -1909,8 +2016,44 @@ function onClick(event) {
       render();
     },
     'onboard-enter'() {
-      closeOnboarding({ home: true });
+      const inFlow = ui.onboardForce || ui.onboardPanel || onboardingMode() === 'flow';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.authScreen = '';
+      ui.onboardNotice = '';
+      if (inFlow && !getSyncInfo().passwordRecovery) {
+        finishOnboarding(ensureOnboardDraft().calorieTarget ? 'completed' : 'skipped', { home: true });
+      } else {
+        ui.onboardPanel = '';
+      }
       render();
+    },
+    'onboard-forgot'() {
+      latchOnboarding();
+      ui.onboardPanel = 'forgot';
+      ui.authScreen = onboardingMode() === 'flow' ? '' : 'forgot';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.onboardNotice = '';
+      render();
+    },
+    'onboard-email-link'() {
+      submitOnboardAuth('link');
+    },
+    'toggle-password'() {
+      if (btn.dataset.which === 'auth-password2') ui.authShowPassword2 = !ui.authShowPassword2;
+      else ui.authShowPassword = !ui.authShowPassword;
+      render();
+    },
+    'more-forgot'() {
+      ui.authScreen = 'forgot';
+      ui.onboardSent = false;
+      ui.authSentKind = '';
+      ui.onboardNotice = '';
+      render();
+    },
+    'more-email-link'() {
+      submitOnboardAuth('link');
     },
     'start-custom-exercise'() {
       const fromSwap = ui.sheet?.type === 'swap-exercise';
@@ -2160,6 +2303,23 @@ function onInput(event) {
     ui.authEmail = el.value;
     return;
   }
+  if (act === 'auth-password' || act === 'auth-password2') {
+    if (act === 'auth-password') ui.authPassword = el.value;
+    else ui.authPassword2 = el.value;
+    const next =
+      act === 'auth-password' && el.value && el.value.length < 8
+        ? 'Use at least 8 characters.'
+        : act === 'auth-password2' && el.value && el.value !== ui.authPassword
+          ? 'Those passwords do not match.'
+          : '';
+    const key = act === 'auth-password' ? 'password' : 'confirm';
+    if ((ui.authErrors[key] || '') !== next) {
+      ui.authErrors = { ...ui.authErrors, [key]: next };
+      rememberCaret(el);
+      render();
+    }
+    return;
+  }
   if (act === 'onboard-age' || act === 'onboard-ft' || act === 'onboard-in' || act === 'onboard-cm' || act === 'onboard-weight') {
     captureOnboardFields();
     return;
@@ -2202,7 +2362,7 @@ function onSubmit(event) {
   if (!(form instanceof HTMLFormElement)) return;
   if (form.matches('[data-onboard-auth]')) {
     event.preventDefault();
-    const intent = form.getAttribute('data-intent') === 'signin' ? 'signin' : 'signup';
+    const intent = form.getAttribute('data-intent') || 'signup';
     submitOnboardAuth(intent).catch((err) => {
       ui.onboardSending = false;
       ui.onboardNotice = err.message || 'Could not send the link';
@@ -2224,10 +2384,18 @@ function onSubmit(event) {
   event.preventDefault();
   const email = (val('auth-email') || ui.authEmail || '').trim();
   ui.authEmail = email;
-  toast('Sending link…');
-  sendMagicLink(email)
-    .then(() => toast('Check your email for a sign-in link'))
-    .catch((err) => toast(err.message || 'Could not send link'));
+  ui.onboardNotice = '';
+  signInWithPassword(email, ui.authPassword)
+    .then(() => {
+      ui.authPassword = '';
+      toast('Signed in');
+      render();
+    })
+    .catch((err) => {
+      ui.onboardNotice = err.message || 'That email or password is not right.';
+      toast(ui.onboardNotice);
+      render();
+    });
 }
 
 function onKey(event) {
