@@ -76,7 +76,8 @@ public class PepStepLiveActivityPlugin extends Plugin {
             call.resolve(result);
             return;
         }
-        long dismissAt = (long) call.getDouble("dismissAt", 0d);
+        Double dismissAtValue = call.getDouble("dismissAt", 0d);
+        long dismissAt = dismissAtValue == null ? 0L : dismissAtValue.longValue();
         long remaining = dismissAt - System.currentTimeMillis();
         if (remaining <= 0) {
             NotificationManager manager = manager();
