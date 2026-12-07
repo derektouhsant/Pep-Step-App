@@ -642,6 +642,11 @@ function rememberEstimate(draft) {
   return next;
 }
 
+// First launch and More → Recalculate both save through rememberEstimate.
+// Opening the app does not rewrite a stored maintenance or calorie goal.
+// Diary Edit goals can change calories, and nothing records that edit as a
+// separate override, so a launch refresh could replace a number they typed.
+
 function installPlan(answers) {
   const plan = buildPersonalizedPlan(answers, { startDate: todayISO() });
   state.plans = [plan, ...(state.plans || []).filter((item) => !isProgramPlan(item))];

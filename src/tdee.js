@@ -1,37 +1,35 @@
 /**
- * Calorie estimate used by first-launch onboarding.
+ * Calorie estimate used by first-launch onboarding and More → Recalculate.
  *
  * BMR is Mifflin-St Jeor:
  *   10*kg + 6.25*cm - 5*age + 5 for male, - 161 for female.
  *
- * TDEE multiplies BMR by one of 1.2, 1.375, 1.55, 1.725, 1.9.
- * Daily activity outside workouts picks the starting rung
- * (sedentary, light, moderate, very -> 0..3).
- * Exercise days step up from there: 0-1 +0, 2-3 +1, 4-5 +2, 6-7 +3.
- * The rung is capped at 1.9.
+ * TDEE multiplies BMR by a daily-activity base plus an exercise-day add-on.
+ * Activity outside workouts: sedentary 1.2, light 1.3, moderate 1.4, very 1.5.
+ * Exercise days: 0-1 +0, 2-3 +0.075, 4-5 +0.15, 6-7 +0.225.
+ * The sum is capped at 1.725. Only very active work plus 6-7 exercise
+ * days reaches that cap.
  * Desk work and no workouts stays 1.2. Desk work plus 4-5 exercise
- * days is 1.55. Very active work plus 6-7 exercise days is 1.9.
+ * days is 1.35. Moderate daily activity plus 4-5 exercise days is 1.55.
  *
  * A change of about 1 lb a week moves the daily target by 500 kcal.
  * A kilogram pace is converted to pounds first (2.2046226218 lb per kg).
  * Lose targets are never set below 1,200 kcal for female or 1,500 for male.
  */
 
-export const ACTIVITY_LADDER = [1.2, 1.375, 1.55, 1.725, 1.9];
-
-const ACTIVITY_RUNG = { sedentary: 0, light: 1, moderate: 2, very: 3 };
-const EXERCISE_STEPS = { '0-1': 0, '2-3': 1, '4-5': 2, '6-7': 3 };
+const ACTIVITY_BASE_THOUSANDTHS = { sedentary: 1200, light: 1300, moderate: 1400, very: 1500 };
+const EXERCISE_ADDON_THOUSANDTHS = { '0-1': 0, '2-3': 75, '4-5': 150, '6-7': 225 };
+const ACTIVITY_CAP_THOUSANDTHS = 1725;
 
 export const LB_PER_KG = 2.2046226218;
 export const CM_PER_IN = 2.54;
 export const KCAL_PER_LB_PER_WEEK = 500;
 
 export function activityMultiplier(activity, exerciseDays) {
-  const base = ACTIVITY_RUNG[activity];
-  const steps = EXERCISE_STEPS[exerciseDays];
-  if (base == null || steps == null) return null;
-  const index = Math.min(ACTIVITY_LADDER.length - 1, base + steps);
-  return ACTIVITY_LADDER[index];
+  const base = ACTIVITY_BASE_THOUSANDTHS[activity];
+  const extra = EXERCISE_ADDON_THOUSANDTHS[exerciseDays];
+  if (base == null || extra == null) return null;
+  return Math.min(ACTIVITY_CAP_THOUSANDTHS, base + extra) / 1000;
 }
 
 export function mifflinStJeor({ sex, weightKg, heightCm, age }) {
