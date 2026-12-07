@@ -193,6 +193,10 @@ assert(project.includes('com.pepstep.app.widgets'), 'the extension bundle id sta
 assert(project.includes('PepStepWidgets'), 'the widget extension target is in the project');
 assert(project.includes('IPHONEOS_DEPLOYMENT_TARGET = 16.1'), 'the extension requires iOS 16.1');
 assert(project.includes('PRODUCT_BUNDLE_IDENTIFIER = com.pepstep.app;'), 'the app bundle id is unchanged');
+const marketing = [...project.matchAll(/MARKETING_VERSION = ([^;]+);/g)].map((match) => match[1]);
+const builds = [...project.matchAll(/CURRENT_PROJECT_VERSION = ([^;]+);/g)].map((match) => match[1]);
+assert(marketing.length === 4 && new Set(marketing).size === 1 && marketing[0] === '1.3', 'App and PepStepWidgets share marketing version 1.3');
+assert(builds.length === 4 && new Set(builds).size === 1 && builds[0] === '4', 'App and PepStepWidgets share build 4');
 const plugin = readFileSync(new URL('ios/App/App/PepStepLiveActivityPlugin.swift', root), 'utf8');
 assert(plugin.includes('staleDate'), 'updates mark the activity stale at midnight');
 assert(plugin.includes('pushType: nil'), 'v1 does not use a push server');
