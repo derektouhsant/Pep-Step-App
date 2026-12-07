@@ -41,6 +41,26 @@ export function applyPermissionResult(prefs, osStatus) {
   return applyChoice(prefs, 'later');
 }
 
+/**
+ * Existing signed-in users never finish onboarding again, so the primer has to
+ * be offered once on launch. Wait until the app screen is up and no sheet is open.
+ * 'queue' shows the primer. 'grant' records an already-allowed system prompt.
+ * 'skip' stays quiet (denied, or already asked). 'wait' tries again next paint.
+ */
+export function returningUserPrimer({ asked, osStatus, appScreen, sheetOpen }) {
+  if (!appScreen || sheetOpen) return 'wait';
+  if (asked) return 'skip';
+  if (osStatus === 'prompt') return 'queue';
+  if (osStatus === 'granted') return 'grant';
+  if (osStatus === 'denied') return 'skip';
+  return 'wait';
+}
+
+/** Turning the lock-screen switch on asks the system, unless it already said no. */
+export function enableLockScreenAction(osStatus) {
+  return osStatus === 'denied' ? 'settings' : 'request';
+}
+
 function viewDay(state, iso) {
   const raw = state?.diary?.[iso] || {};
   const meals = raw.meals || {};

@@ -14,6 +14,8 @@ import {
   msUntilLocalMidnight,
   nextLocalMidnight,
   ringGeometry,
+  returningUserPrimer,
+  enableLockScreenAction,
   shouldOfferPrimer,
   surfaceAction,
   surfacePayload,
@@ -115,6 +117,26 @@ const rest = defaultState();
 rest.plans = [{ exercises: { kind: 'program', startDate: '2026-12-07', nextIndex: 0, weeks: [{ days: [{ name: 'Rest', rest: true }] }] } }];
 assert(workoutStatusLine(rest, '2026-12-07') === 'Workout · not logged', 'a rest day with nothing logged stays not logged');
 assert(macroLine({ proteinLeft: 40, carbsLeft: 70, fatLeft: 30 }) === 'P 40g · C 70g · F 30g left', 'the compact macro row matches the example');
+
+const returning = { asked: false, appScreen: true, sheetOpen: false };
+assert(returningUserPrimer({ ...returning, osStatus: 'prompt' }) === 'queue', 'a returning user with an unanswered prompt sees the primer');
+assert(returningUserPrimer({ ...returning, osStatus: 'granted' }) === 'grant', 'an already granted prompt skips the primer and records the choice');
+assert(returningUserPrimer({ ...returning, osStatus: 'denied' }) === 'skip', 'a denied prompt does not show the primer');
+assert(returningUserPrimer({ ...returning, asked: true, osStatus: 'prompt' }) === 'skip', 'the primer is not queued again after a choice');
+assert(returningUserPrimer({ ...returning, osStatus: 'prompt', appScreen: false }) === 'wait', 'the primer waits until the app screen is showing');
+assert(returningUserPrimer({ ...returning, osStatus: 'prompt', sheetOpen: true }) === 'wait', 'the primer waits until no other sheet is open');
+assert(returningUserPrimer({ ...returning, osStatus: 'web' }) === 'wait', 'the browser does not treat a preview as the system prompt');
+const grantedPrefs = applyPermissionResult({ asked: false, enabled: false, choice: '' }, 'granted');
+assert(grantedPrefs.asked && grantedPrefs.enabled, 'granting marks the primer asked and the lock screen enabled');
+assert(enableLockScreenAction('prompt') === 'request', 'the lock screen switch asks the system when permission is still a prompt');
+assert(enableLockScreenAction('denied') === 'settings', 'a denied switch points to Settings instead of the primer');
+const deniedMore = renderMore(defaultState(), { authEmail: '' }, { configured: false, status: 'unconfigured', user: null }, {
+  native: true,
+  platform: 'ios',
+  osStatus: 'denied',
+});
+assert(deniedMore.includes('Turn them on in Settings'), 'More explains how to turn notifications on in Settings');
+assert(!deniedMore.includes('data-notify-primer'), 'the settings hint is not the primer');
 
 const ring = ringGeometry(0.25);
 assert(ring.offset < ring.circ && ring.offset > 0, 'the ring uses the same dash geometry as Home');

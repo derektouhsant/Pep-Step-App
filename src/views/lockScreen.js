@@ -6,7 +6,7 @@ export function daySurfaceStatus({ prefs, native, platform, osStatus }) {
     return 'In the browser this is a preview. On iPhone it stays on the lock screen, and on Android it is a quiet notification.';
   }
   if (prefs?.choice === 'denied' || osStatus === 'denied') {
-    return 'Notifications are off for PepStep in system settings. Allow them there, then turn this on.';
+    return 'Notifications are off. Turn them on in Settings, then turn this on.';
   }
   if (prefs?.enabled) {
     return platform === 'android'
