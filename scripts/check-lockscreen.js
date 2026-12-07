@@ -188,5 +188,8 @@ assert(android.includes('setProgress'), 'Android shows ring progress as a progre
 assert(android.includes('macroLine') && android.includes('workoutLine'), 'Android shows macros and the workout');
 const spm = readFileSync(new URL('ios/App/CapApp-SPM/Package.swift', root), 'utf8');
 assert(spm.includes('CapacitorLocalNotifications'), 'notification permission uses the Capacitor local notifications plugin');
+const bridge = readFileSync(new URL('ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift', root), 'utf8');
+assert(bridge.includes('open class PepStepBridgeViewController'), 'the bridge controller can be subclassed from the app target');
+assert(bridge.includes('open override func capacitorDidLoad()'), 'capacitorDidLoad can be overridden outside CapApp-SPM');
 
 console.log('lock screen checks passed');
