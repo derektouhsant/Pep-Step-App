@@ -19,6 +19,7 @@ public struct PepStepDayAttributes: ActivityAttributes {
         public var calorieLine: String
         public var proteinLine: String
         public var macroLine: String
+        public var workoutState: String
         public var workoutLine: String
         public var compactLine: String
 
@@ -33,6 +34,7 @@ public struct PepStepDayAttributes: ActivityAttributes {
             calorieLine: String,
             proteinLine: String,
             macroLine: String,
+            workoutState: String,
             workoutLine: String,
             compactLine: String
         ) {
@@ -46,6 +48,7 @@ public struct PepStepDayAttributes: ActivityAttributes {
             self.calorieLine = calorieLine
             self.proteinLine = proteinLine
             self.macroLine = macroLine
+            self.workoutState = workoutState
             self.workoutLine = workoutLine
             self.compactLine = compactLine
         }

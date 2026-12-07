@@ -9,6 +9,7 @@ import {
   dayHasLog,
   daySnapshot,
   macroLine,
+  workoutStatus,
   workoutStatusLine,
   msUntilLocalMidnight,
   nextLocalMidnight,
@@ -55,7 +56,8 @@ const fresh = defaultState();
 const empty = daySnapshot(fresh, '2026-12-07');
 assert(empty.calorieLine === '2,200 cal left', `empty day keeps the goal, got ${empty.calorieLine}`);
 assert(empty.macroLine === 'P 170g · C 220g · F 70g left', `macros stay in one row, got ${empty.macroLine}`);
-assert(empty.workoutLine === 'Workout: none planned', `no plan reads as none planned, got ${empty.workoutLine}`);
+assert(empty.workoutLine === 'Workout · not logged', `an empty day is not logged, got ${empty.workoutLine}`);
+assert(empty.workoutState === 'not-logged', 'the activity state is not-logged');
 assert(empty.progress === 0, 'an empty day has an empty ring');
 assert(empty.hasLog === false, 'goals alone are not a log');
 assert(surfaceAction({ enabled: true, hasLog: false, running: false, forceStart: false, dayChanged: false }) === 'idle', 'the activity waits for the first log');
@@ -95,45 +97,23 @@ assert(past.progress === 1, 'the ring stays full when the goal is passed');
 assert(past.macroLine.includes('P 2g over') && past.macroLine.includes('C 220g') && past.macroLine.includes('F 70g'), `an over macro stays in the row, got ${past.macroLine}`);
 assert(!past.macroLine.endsWith(' left'), 'a mixed row does not claim everything is left');
 
-function plan(days, nextIndex = 0) {
-  return {
-    id: 'plan-1',
-    name: 'Plan',
-    exercises: {
-      kind: 'program',
-      startDate: '2026-12-07',
-      nextIndex,
-      weeks: [{ week: 1, phase: 'Getting started', days }],
-    },
-  };
-}
-
-const waiting = defaultState();
-waiting.plans = [plan([{ name: 'Leg day', rest: false, exercises: [] }, { name: 'Rest', rest: true }])];
-assert(workoutStatusLine(waiting, '2026-12-07') === 'Leg day · not logged', 'a planned session that is not logged says so');
-const started = Date.parse('2026-12-07T14:00:00Z');
-const finishedPlan = defaultState();
-finishedPlan.plans = waiting.plans;
-finishedPlan.workoutHistory = [{
+const open = defaultState();
+open.activeWorkout = {
   name: 'Leg day',
-  programDayName: 'Leg day',
   day: '2026-12-07',
-  startedAt: started,
-  finishedAt: started + 45 * 60 * 1000,
-}];
-assert(workoutStatusLine(finishedPlan, '2026-12-07') === 'Leg day ✓ 45 min', 'a finished planned session shows minutes');
+  startedAt: Date.parse('2026-12-07T14:00:00Z'),
+  exercises: [{ name: 'Squat', sets: [{ reps: '8', done: true }, { reps: '', done: false }] }],
+};
+assert(workoutStatus(open, '2026-12-07') === 'not-finished', 'a started session is not finished');
+assert(workoutStatusLine(open, '2026-12-07') === 'Workout · not finished', 'partial logs stay on not finished');
+const done = defaultState();
+done.workoutHistory = [{ name: 'Leg day', day: '2026-12-07', startedAt: 1, finishedAt: 2 }];
+assert(workoutStatusLine(done, '2026-12-07') === 'Workout · logged ✓', 'a finished session is logged with a check');
+assert(!workoutStatusLine(done, '2026-12-07').includes('Leg day'), 'the line does not use the session name');
+assert(!workoutStatusLine(done, '2026-12-07').includes('min'), 'the line does not show minutes');
 const rest = defaultState();
-rest.plans = [plan([{ name: 'Rest', rest: true }, { name: 'Upper body', rest: false }])];
-assert(workoutStatusLine(rest, '2026-12-07') === 'Rest day', 'a rest day says rest');
-rest.workoutHistory = [{ name: 'Walk', day: '2026-12-07', startedAt: started, finishedAt: started + 20 * 60 * 1000 }];
-assert(workoutStatusLine(rest, '2026-12-07') === 'Rest day · 20 min', 'a rest day still shows logged minutes');
-const loose = defaultState();
-loose.workoutHistory = [{ name: 'Walk', day: '2026-12-07', startedAt: started, finishedAt: started + 30 * 60 * 1000 }];
-assert(workoutStatusLine(loose, '2026-12-07') === 'Workout: none planned · 30 min', 'minutes are added when nothing was planned');
-const longName = 'A very long session name that will not fit';
-const clipped = defaultState();
-clipped.plans = [plan([{ name: longName, rest: false }])];
-assert(workoutStatusLine(clipped, '2026-12-07').startsWith('A very long session') && workoutStatusLine(clipped, '2026-12-07').includes('…') && workoutStatusLine(clipped, '2026-12-07').endsWith('not logged'), 'long session names truncate');
+rest.plans = [{ exercises: { kind: 'program', startDate: '2026-12-07', nextIndex: 0, weeks: [{ days: [{ name: 'Rest', rest: true }] }] } }];
+assert(workoutStatusLine(rest, '2026-12-07') === 'Workout · not logged', 'a rest day with nothing logged stays not logged');
 assert(macroLine({ proteinLeft: 40, carbsLeft: 70, fatLeft: 30 }) === 'P 40g · C 70g · F 30g left', 'the compact macro row matches the example');
 
 const ring = ringGeometry(0.25);
@@ -146,7 +126,8 @@ assert(msUntilLocalMidnight(now) > 0, 'there is time left until midnight');
 const payload = surfacePayload(eaten, now);
 assert(payload.dismissAt === midnight.getTime(), 'the native payload ends at local midnight');
 assert(payload.day === '2026-12-07', 'the payload names the day');
-assert(payload.macroLine === eaten.macroLine && payload.workoutLine === eaten.workoutLine, 'native updates carry macros and the workout');
+assert(payload.macroLine === eaten.macroLine && payload.workoutLine === 'Workout · not logged', 'native updates carry macros and the workout state');
+assert(payload.workoutState === 'not-logged', 'the activity content records the workout state');
 assert(payload.carbsLeft === 180 && payload.fatLeft === 60, 'carbs and fat travel with the activity');
 
 const primer = renderPrimer();
@@ -160,7 +141,7 @@ const mock = renderLockScreenMock(eaten, now);
 assert(mock.includes('data-lock-preview'), 'the browser has a lock-screen preview');
 assert(mock.includes('1,800 cal left'), 'the preview shows calories left');
 assert(mock.includes('P 150g · C 180g · F 60g left'), 'the preview shows protein, carbs, and fat');
-assert(mock.includes('Workout: none planned'), 'the preview shows the workout line');
+assert(mock.includes('Workout · not logged'), 'the preview shows the workout line');
 assert(mock.includes('lock-macros') && mock.includes('lock-workout'), 'macros and workout are separate lines');
 assert(mock.includes('ring-fg'), 'the preview uses the Home ring');
 assert(mock.includes('stroke-dashoffset'), 'the preview ring shows progress');
@@ -171,7 +152,7 @@ assert(web.includes('data-lock-preview'), 'More on the web shows the preview');
 assert(web.includes('data-act="toggle-day-surface"'), 'More has the lock-screen switch');
 assert(web.includes('2,200 cal left'), 'the preview uses today’s goal');
 assert(web.includes('P 170g · C 220g · F 70g left'), 'More shows the macro row');
-assert(web.includes('Workout: none planned'), 'More shows the workout line');
+assert(web.includes('Workout · not logged'), 'More shows the workout line');
 assertClean('more', web);
 
 const native = renderMore(fresh, { authEmail: '' }, { configured: false, status: 'unconfigured', user: null }, {
@@ -194,6 +175,7 @@ const plugin = readFileSync(new URL('ios/App/App/PepStepLiveActivityPlugin.swift
 assert(plugin.includes('staleDate'), 'updates mark the activity stale at midnight');
 assert(plugin.includes('pushType: nil'), 'v1 does not use a push server');
 assert(plugin.includes('#available(iOS 16.1'), 'older iOS skips ActivityKit');
+assert(plugin.includes('workoutState'), 'the activity content carries the workout state');
 const widget = readFileSync(new URL('ios/App/PepStepWidgets/PepStepDayLiveActivity.swift', root), 'utf8');
 assert(widget.includes('compactLeading') && widget.includes('minimal:'), 'Dynamic Island has compact and minimal views');
 assert(widget.includes('Text(context.state.compactLine)'), 'compact and minimal stay on calories');

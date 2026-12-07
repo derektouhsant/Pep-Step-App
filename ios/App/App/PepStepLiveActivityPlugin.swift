@@ -158,6 +158,7 @@ final class PepStepDayController {
             calorieLine: call.getString("calorieLine") ?? "",
             proteinLine: call.getString("proteinLine") ?? "",
             macroLine: call.getString("macroLine") ?? "",
+            workoutState: call.getString("workoutState") ?? "not-logged",
             workoutLine: call.getString("workoutLine") ?? "",
             compactLine: call.getString("compactLine") ?? ""
         )
