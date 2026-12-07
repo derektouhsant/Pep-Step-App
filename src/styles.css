@@ -2100,3 +2100,97 @@ li,
   max-width: 100%;
   white-space: normal;
 }
+
+.notify-primer h2 {
+  margin: 6px 0 8px;
+  color: var(--navy);
+  font-family: var(--display);
+}
+
+.notify-primer .motto {
+  margin: 8px 0 16px;
+}
+
+.lock-phone {
+  margin-top: 14px;
+  background: #0a2540;
+  color: #fff;
+  border-radius: 28px;
+  padding: 22px 16px 16px;
+}
+
+.lock-time {
+  font-family: var(--display);
+  font-size: 56px;
+  line-height: 0.95;
+  text-align: center;
+  font-weight: 600;
+}
+
+.lock-date {
+  margin-top: 4px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lock-card {
+  margin-top: 16px;
+  background: #fff;
+  color: var(--text);
+  border-radius: 18px;
+  padding: 12px;
+}
+
+.lock-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lock-motto {
+  color: var(--steel);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.lock-card-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.lock-ring {
+  width: 92px;
+  flex: 0 0 92px;
+}
+
+.lock-ring .ring-num {
+  font-size: 18px;
+}
+
+.lock-ring .ring-sub {
+  font-size: 9px;
+}
+
+.lock-copy {
+  min-width: 0;
+}
+
+.lock-left {
+  margin: 0;
+  color: var(--navy);
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.lock-protein {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}

@@ -174,6 +174,21 @@ Leave the existing website URLs in place (`https://pep-step-app.vercel.app/**` a
 
 Apple Health is iOS-only and read-only. Imported workouts and steps stay on the phone. They are not written into Supabase and they do not replace workouts logged in PepStep. The iOS shell registers the Health plugin on the Capacitor bridge, so tapping the More switch calls HealthKit. Until that request reaches iOS, PepStep does not appear in Settings → Health → Data Access & Devices. If the switch cannot connect, the error text stays under the switch. `NSHealthUpdateUsageDescription` is present because iOS asks for it during the Health permission request; PepStep still sends an empty write list and never saves samples.
 
+### Lock screen
+
+After someone finishes onboarding or signs in, PepStep asks once if they want reminders and today’s calories on the lock screen. Not now is remembered. More has a Lock screen switch to turn it on later.
+
+On iPhone 16.1 and newer, that switch starts a Live Activity: the same calorie ring as Home, calories left, and protein left when it fits. The Dynamic Island has compact and minimal views. It updates when food, a workout, or goals change, and it ends at local midnight. Updates stay on the phone. There is no push server. iOS 15 still runs the app and skips the activity.
+
+The widget extension target is `PepStepWidgets`, bundle id `com.pepstep.app.widgets`. Its signing is automatic and this repo does not set a development team. On a Mac, after `npm run build:ios`:
+
+1. Open `ios/App/App.xcodeproj`.
+2. Select the **PepStepWidgets** target, then Signing & Capabilities, and set the Team to the same team as the App target.
+3. Confirm the App target’s Info includes `NSSupportsLiveActivities` = YES.
+4. Run on an iPhone or simulator with iOS 16.1 or newer. Sign in or finish onboarding, turn the lock screen on, and log food. The ring should sit on the lock screen until midnight.
+
+The extension will not build until that team is set locally. Do not commit the team id.
+
 ## Android app (Android Studio)
 
 The `android/` project is a Capacitor 8 shell around the same Vite build. Application id `com.pepstep.app`, versionCode `3`, versionName `1.2`. `minSdk` is 26 (Health Connect’s floor, Android 8.0). `compileSdk` and `targetSdk` are 36, which is what Google Play requires for new apps and updates as of August 31, 2026.
@@ -192,6 +207,8 @@ Magic-link sign-in uses the same custom scheme as iPhone: `pepstep://auth/callba
 Health Connect is the Android equivalent of Apple Health. The same `@capgo/capacitor-health` plugin reads steps and exercise sessions (walking, running, treadmill). The More switch is labelled **Health Connect** on Android and **Apple Health** on iPhone. Nothing is written. Imported sessions stay on the phone and are not copied to Supabase. Android 14 and later include Health Connect. On earlier versions the switch explains that it needs to be installed from the Play Store. The permission sheet’s privacy link opens `https://pep-step-app.vercel.app/privacy` (`health_connect_privacy_policy_url`). Reads older than about 30 days also ask for Health Connect history access, which matches the 90-day window used on iPhone. If that extra permission is declined, recent steps and sessions still load.
 
 The app manifest keeps only the read permissions PepStep uses and strips the plugin’s unused health permissions (including heart rate, active calories, and every write permission) so the Play Console declaration stays limited to steps, exercise, and history.
+
+On Android 13 and newer, the same lock-screen choice asks for notification permission (`POST_NOTIFICATIONS`). When it is allowed and the More switch is on, PepStep posts one quiet, ongoing notification with a progress bar and calories left. It updates when the day changes and it is removed at local midnight. The browser shows a preview of that card and does not ask the operating system.
 
 ### Upload keystore and the Play bundle
 
