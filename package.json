@@ -21,7 +21,8 @@
     "check-food-search": "node scripts/check-food-search.js",
     "check-ai": "node scripts/check-ai-log.js",
     "check-onboarding": "node scripts/check-onboarding.js",
-    "check-workout-day": "node scripts/check-workout-day.js"
+    "check-workout-day": "node scripts/check-workout-day.js",
+    "check-lockscreen": "node scripts/check-lockscreen.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",
@@ -33,6 +34,7 @@
   "dependencies": {
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.5.2",
+    "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
     "@capgo/capacitor-health": "^8.11.4",

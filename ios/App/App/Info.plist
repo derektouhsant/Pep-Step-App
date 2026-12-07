@@ -66,6 +66,8 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>PepStep reads your steps, heart rate, active energy, and walking, running, and treadmill workouts from Apple Health so you can see them next to workouts you log in the app. PepStep does not write to Apple Health and does not use this information for medical advice.</string>
 	<key>NSHealthUpdateUsageDescription</key>

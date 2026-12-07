@@ -11,6 +11,7 @@ import { isMissingAiLogTable } from '../src/ai/aiLog.js';
 import { renderHome } from '../src/views/home.js';
 import { renderChatSheet } from '../src/views/chatSheet.js';
 import { renderDiary } from '../src/views/diary.js';
+import { daySnapshot } from '../src/lockscreen/model.js';
 import { todayISO } from '../src/utils.js';
 
 function assert(cond, msg) {
@@ -292,5 +293,28 @@ assert(built.gaps.some((gap) => gap.short === 40), 'the diary protein gap is 40 
 const card = renderHome(coached, {});
 assert(card.includes('40 g protein short'), 'the Home card states the protein gap');
 assert(card.includes('planned Leg day not logged'), 'the Home card states the missed session');
+
+const lockState = defaultState();
+const before = daySnapshot(lockState, day);
+const mealLog = applyResolvedLog(lockState, meal.resolved, {
+  id: () => 'lock-food',
+  now: Date.parse('2026-12-04T08:00:00'),
+  today: day,
+});
+const afterMeal = daySnapshot(lockState, day);
+assert(afterMeal.hasLog, 'a chat meal counts as a log for the lock screen');
+assert(afterMeal.caloriesLeft === before.caloriesLeft - meal.resolved.computedCalories, 'the lock screen calories drop by the logged meal');
+applyResolvedLog(lockState, workout.resolved, {
+  id: () => 'lock-work',
+  now: Date.parse('2026-12-04T18:00:00'),
+  today: day,
+});
+assert(daySnapshot(lockState, day).workoutState === 'logged', 'a chat workout marks the lock screen workout logged');
+undoResolvedLog(lockState, mealLog);
+assert(daySnapshot(lockState, day).caloriesLeft === before.caloriesLeft, 'undoing the chat meal restores the lock screen calories');
+
+const appSource = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+assert(/function persist\(\) \{[\s\S]*?queueDaySurface\(\);/.test(appSource), 'saving state queues the lock screen update');
+assert(/function commitResolved\(resolved\) \{[\s\S]*?persist\(\);/.test(appSource), 'a chat log saves through persist');
 
 console.log('ai chat log checks ok');

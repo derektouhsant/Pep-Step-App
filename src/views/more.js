@@ -1,4 +1,5 @@
 import { FOOD_DATA_CREDIT } from '../data/foodSearch.js';
+import { renderDaySurfaceCard } from './lockScreen.js';
 import { isHealthConnect } from '../health/copy.js';
 import { calorieSummary } from '../onboarding.js';
 import { esc } from '../utils.js';
@@ -235,6 +236,7 @@ export function renderMore(state, ui, cloud, extras = {}) {
     ${renderTrainingSetup(state)}
     ${cloud.user ? renderDeleteAccount() : ''}
     ${renderHealthCard(extras.health)}
+    ${renderDaySurfaceCard(state, extras)}
     ${native ? '' : renderInstallTip()}
 
     <section class="card">

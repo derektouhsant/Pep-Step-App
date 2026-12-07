@@ -690,6 +690,7 @@ export async function initCloud(options) {
       return;
     }
     if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN') {
+      if (event === 'SIGNED_IN' && !syncInfo.passwordRecovery) hooks.onSignedIn?.();
       if (session?.user) await hydrateFromCloud();
       else hooks.onChange();
       return;
