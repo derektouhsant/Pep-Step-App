@@ -202,6 +202,9 @@ const widget = readFileSync(new URL('ios/App/PepStepWidgets/PepStepDayLiveActivi
 assert(widget.includes('compactLeading') && widget.includes('minimal:'), 'Dynamic Island has compact and minimal views');
 assert(widget.includes('Text(context.state.compactLine)'), 'compact and minimal stay on calories');
 assert(widget.includes('state.macroLine') && widget.includes('state.workoutLine'), 'the expanded and lock-screen views show macros and the workout');
+assert(widget.includes('activityBackgroundTint') && widget.includes('activitySystemActionForegroundColor'), 'the live activity sets an explicit background and action color');
+assert(widget.includes('0x0A2540') && widget.includes('0xFFFFFF') && widget.includes('0xA8C5DB'), 'lock-screen colors are the brand navy, white, and light accent');
+assert(widget.includes('0x7DCEA0'), 'the logged checkmark uses a fixed green');
 const manifest = readFileSync(new URL('android/app/src/main/AndroidManifest.xml', root), 'utf8');
 assert(manifest.includes('android.permission.POST_NOTIFICATIONS'), 'Android 13+ can ask for notification permission');
 const android = readFileSync(new URL('android/app/src/main/java/com/pepstep/app/PepStepLiveActivityPlugin.java', root), 'utf8');
