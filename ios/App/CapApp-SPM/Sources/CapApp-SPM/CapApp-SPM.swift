@@ -26,8 +26,10 @@ public enum CapacitorPluginRegistration {
 /// and the web stub never calls HealthKit, so the app never appears in
 /// Settings → Health → Data Access & Devices. This instance is registered
 /// before the web view loads.
-public class PepStepBridgeViewController: CAPBridgeViewController {
-    public override func capacitorDidLoad() {
+/// Open, not public: the App target subclasses this to register the Live Activity
+/// plugin. Capacitor sync rewrites Package.swift only and leaves this file alone.
+open class PepStepBridgeViewController: CAPBridgeViewController {
+    open override func capacitorDidLoad() {
         bridge?.registerPluginInstance(HealthPlugin())
         bridge?.registerPluginInstance(LocalNotificationsPlugin())
         lockWebViewToVerticalScroll()
