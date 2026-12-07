@@ -34,7 +34,7 @@ import {
 } from './program.js';
 import { renderMore, renderInstallTip } from './views/more.js';
 import { renderPrimer } from './views/lockScreen.js';
-import { applyChoice, applyPermissionResult, daySnapshot } from './lockscreen/model.js';
+import { applyChoice, applyPermissionResult, daySnapshot, enableLockScreenAction, returningUserPrimer } from './lockscreen/model.js';
 import { readDayPrefs, writeDayPrefs } from './lockscreen/prefs.js';
 import {
   currentOsStatus,
@@ -665,6 +665,28 @@ function finishOnboarding(status, { home = true, tab = '' } = {}) {
   if (!fromEdit) ui.primerQueued = true;
 }
 
+let launchPrimerSettled = false;
+
+function considerReturningUserPrimer() {
+  const decision = returningUserPrimer({
+    asked: readDayPrefs().asked,
+    osStatus: currentOsStatus(),
+    appScreen: ui.screen !== 'privacy' && onboardingMode() === 'app',
+    sheetOpen: Boolean(ui.sheet && ui.sheet.type !== 'notify-primer'),
+  });
+  if (decision === 'wait' || launchPrimerSettled) return;
+  launchPrimerSettled = true;
+  if (decision === 'queue') {
+    ui.primerQueued = true;
+    return;
+  }
+  if (decision === 'grant') {
+    noteOsStatus('granted');
+    writeDayPrefs(applyPermissionResult(readDayPrefs(), 'granted'));
+    void syncDaySurface({ forceStart: true });
+  }
+}
+
 function consumePrimer() {
   if (!ui.primerQueued) return;
   if (ui.screen === 'privacy') return;
@@ -895,6 +917,7 @@ async function submitOnboardAuth(intent) {
 }
 
 export function render() {
+  considerReturningUserPrimer();
   consumePrimer();
   const root = document.getElementById('app');
   if (ui.screen === 'privacy') {
@@ -2305,6 +2328,11 @@ function onClick(event) {
       if (readDayPrefs().enabled) {
         writeDayPrefs(applyChoice(readDayPrefs(), 'off'));
         await stopDaySurface();
+        render();
+        return;
+      }
+      if (enableLockScreenAction(currentOsStatus()) === 'settings') {
+        toast('Turn notifications on in Settings, then try again.');
         render();
         return;
       }

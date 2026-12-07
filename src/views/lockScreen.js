@@ -6,7 +6,7 @@ export function daySurfaceStatus({ prefs, native, platform, osStatus }) {
     return 'In the browser this is a preview. On iPhone it stays on the lock screen, and on Android it is a quiet notification.';
   }
   if (prefs?.choice === 'denied' || osStatus === 'denied') {
-    return 'Notifications are off for PepStep in system settings. Allow them there, then turn this on.';
+    return 'Notifications are off. Turn them on in Settings, then turn this on.';
   }
   if (prefs?.enabled) {
     return platform === 'android'
@@ -60,6 +60,13 @@ function formatAbs(value) {
   return Math.abs(Math.round(Number(value) || 0)).toLocaleString('en-US');
 }
 
+function workoutMarkup(line) {
+  const text = line || 'Workout · not logged';
+  const parts = text.split('✓');
+  if (parts.length === 1) return esc(text);
+  return `${esc(parts[0])}<span class="lock-check">✓</span>${esc(parts.slice(1).join('✓'))}`;
+}
+
 export function renderLockScreenMock(snapshot, now = new Date()) {
   const day = snapshot?.day || todayISO();
   return `
@@ -76,7 +83,7 @@ export function renderLockScreenMock(snapshot, now = new Date()) {
           <div class="lock-copy">
             <p class="lock-left">${esc(snapshot?.calorieLine || '0 cal left')}</p>
             <p class="lock-macros">${esc(snapshot?.macroLine || 'P 0g · C 0g · F 0g left')}</p>
-            <p class="lock-workout">${esc(snapshot?.workoutLine || 'Workout: none planned')}</p>
+            <p class="lock-workout">${workoutMarkup(snapshot?.workoutLine)}</p>
           </div>
         </div>
       </article>
