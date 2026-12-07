@@ -90,12 +90,16 @@ public class PepStepLiveActivityPlugin extends Plugin {
 
         ensureChannel(context);
         String calorieLine = call.getString("calorieLine", "Calories left");
-        String proteinLine = call.getString("proteinLine", "");
+        String macroLine = call.getString("macroLine", "");
+        String workoutLine = call.getString("workoutLine", "");
         String day = call.getString("day", "");
         double progress = call.getDouble("progress", 0d);
         int percent = (int) Math.round(Math.min(1d, Math.max(0d, progress)) * 100d);
-        boolean hasProtein = proteinLine != null && !proteinLine.isEmpty();
-        String body = hasProtein ? proteinLine : "Longevity is Movement";
+        boolean hasMacros = macroLine != null && !macroLine.isEmpty();
+        boolean hasWorkout = workoutLine != null && !workoutLine.isEmpty();
+        String body = hasMacros ? macroLine : "Longevity is Movement";
+        String detail = body;
+        if (hasWorkout) detail = hasMacros ? macroLine + "\n" + workoutLine : workoutLine;
 
         Intent intent = new Intent(context, MainActivity.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -111,7 +115,8 @@ public class PepStepLiveActivityPlugin extends Plugin {
             .setColor(0xFF0A2540)
             .setContentTitle(calorieLine)
             .setContentText(body)
-            .setSubText(hasProtein ? "Longevity is Movement" : null)
+            .setSubText(hasWorkout ? workoutLine : null)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(detail))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

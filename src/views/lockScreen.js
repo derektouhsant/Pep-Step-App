@@ -62,9 +62,6 @@ function formatAbs(value) {
 
 export function renderLockScreenMock(snapshot, now = new Date()) {
   const day = snapshot?.day || todayISO();
-  const protein = snapshot?.proteinLine
-    ? `<p class="lock-protein">${esc(snapshot.proteinLine)}</p>`
-    : '';
   return `
     <div class="lock-phone" data-lock-preview>
       <div class="lock-time">${esc(lockClock(now))}</div>
@@ -78,7 +75,8 @@ export function renderLockScreenMock(snapshot, now = new Date()) {
           ${ringMarkup(snapshot || { progress: 0, caloriesLeft: 0, over: false })}
           <div class="lock-copy">
             <p class="lock-left">${esc(snapshot?.calorieLine || '0 cal left')}</p>
-            ${protein}
+            <p class="lock-macros">${esc(snapshot?.macroLine || 'P 0g · C 0g · F 0g left')}</p>
+            <p class="lock-workout">${esc(snapshot?.workoutLine || 'Workout: none planned')}</p>
           </div>
         </div>
       </article>

@@ -150,11 +150,15 @@ final class PepStepDayController {
         return PepStepDayAttributes.ContentState(
             caloriesLeft: call.getInt("caloriesLeft", 0),
             proteinLeft: call.getInt("proteinLeft", 0),
+            carbsLeft: call.getInt("carbsLeft", 0),
+            fatLeft: call.getInt("fatLeft", 0),
             progress: progress,
             over: call.getBool("over", false),
             day: call.getString("day") ?? "",
             calorieLine: call.getString("calorieLine") ?? "",
             proteinLine: call.getString("proteinLine") ?? "",
+            macroLine: call.getString("macroLine") ?? "",
+            workoutLine: call.getString("workoutLine") ?? "",
             compactLine: call.getString("compactLine") ?? ""
         )
     }

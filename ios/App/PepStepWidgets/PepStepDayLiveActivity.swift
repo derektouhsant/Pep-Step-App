@@ -27,12 +27,16 @@ struct PepStepDayLiveActivity: Widget {
                         .multilineTextAlignment(.trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(context.state.proteinLine.isEmpty ? "Longevity is Movement" : context.state.proteinLine)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Color.white.opacity(0.85))
-                        Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.state.macroLine)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Text(context.state.workoutLine)
+                            .lineLimit(1)
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
                 PepStepRing(progress: context.state.progress, size: 22, onDark: true)
@@ -64,7 +68,7 @@ private struct PepStepLockCard: View {
                         .foregroundStyle(PepStepInk.muted)
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("PepStep")
                     .font(.caption2.weight(.heavy))
                     .foregroundStyle(PepStepInk.steel)
@@ -74,16 +78,16 @@ private struct PepStepLockCard: View {
                     .foregroundStyle(PepStepInk.navy)
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
-                if !state.proteinLine.isEmpty {
-                    Text(state.proteinLine)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(PepStepInk.muted)
-                        .lineLimit(1)
-                }
-                Text("Longevity is Movement")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(PepStepInk.steel)
+                Text(state.macroLine)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(PepStepInk.muted)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(state.workoutLine)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(PepStepInk.navy)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
             Spacer(minLength: 0)
         }

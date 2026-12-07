@@ -2188,9 +2188,21 @@ li,
   line-height: 1.1;
 }
 
-.lock-protein {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 13px;
+.lock-macros,
+.lock-workout {
+  margin: 3px 0 0;
+  overflow: hidden;
+  font-size: 12px;
   font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lock-macros {
+  color: var(--muted);
+}
+
+.lock-workout {
+  color: var(--navy);
 }
