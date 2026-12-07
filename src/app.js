@@ -33,6 +33,19 @@ import {
   swapProgramExercise,
 } from './program.js';
 import { renderMore, renderInstallTip } from './views/more.js';
+import { renderPrimer } from './views/lockScreen.js';
+import { applyChoice, applyPermissionResult, daySnapshot } from './lockscreen/model.js';
+import { readDayPrefs, writeDayPrefs } from './lockscreen/prefs.js';
+import {
+  currentOsStatus,
+  initDaySurface,
+  noteOsStatus,
+  queueDaySurface,
+  requestNotificationPermission,
+  resetDaySurface,
+  stopDaySurface,
+  syncDaySurface,
+} from './lockscreen/runtime.js';
 import { renderOnboarding, renderOnboardingWait } from './views/onboarding.js';
 import {
   ONBOARDING_FLOW,
@@ -113,6 +126,7 @@ const ui = {
   onboardNotice: '',
   onboardSending: false,
   onboardSent: false,
+  primerQueued: false,
 };
 
 let onboardLatched = false;
@@ -123,6 +137,7 @@ function persist() {
   state.meta = { ...(state.meta || {}), savedAt: Date.now() };
   saveState(state);
   schedulePush();
+  queueDaySurface();
 }
 
 function day() {
@@ -244,6 +259,7 @@ function renderSheet() {
   if (s.type === 'confirm-reset') return resetSheet();
   if (s.type === 'confirm-delete-account') return deleteAccountSheet();
   if (s.type === 'confirm-delete-account-final') return deleteAccountFinalSheet(s);
+  if (s.type === 'notify-primer') return renderPrimer();
   return '';
 }
 
@@ -511,6 +527,13 @@ function viewHtml() {
       native: isNativeApp(),
       platform: isNativeAndroid() ? 'android' : isNativeApp() ? 'ios' : 'web',
       privacyHref: privacyHref(isNativeApp()),
+      today: todayISO(),
+      daySurface: {
+        prefs: readDayPrefs(),
+        snapshot: daySnapshot(state, todayISO()),
+        osStatus: currentOsStatus(),
+        now: new Date(),
+      },
     });
   }
   return renderDiary(state, ui, day());
@@ -626,6 +649,7 @@ function installPlan(answers) {
 }
 
 function finishOnboarding(status, { home = true, tab = '' } = {}) {
+  const fromEdit = Boolean(ui.onboardEdit);
   const draft = rememberEstimate(ensureOnboardDraft());
   if (draft.calorieTarget) state.goals = { ...state.goals, calories: draft.calorieTarget };
   if (draft.wantPlan === 'yes' && ui.onboardEdit !== 'calories') installPlan(draft);
@@ -633,6 +657,38 @@ function finishOnboarding(status, { home = true, tab = '' } = {}) {
   closeOnboarding({ home });
   if (tab) ui.tab = tab;
   persist();
+  if (!fromEdit) ui.primerQueued = true;
+}
+
+function consumePrimer() {
+  if (!ui.primerQueued) return;
+  if (ui.screen === 'privacy') return;
+  if (onboardingMode() !== 'app') return;
+  if (readDayPrefs().asked) {
+    ui.primerQueued = false;
+    return;
+  }
+  if (ui.sheet && ui.sheet.type !== 'notify-primer') return;
+  ui.sheet = { type: 'notify-primer' };
+  ui.primerQueued = false;
+}
+
+function declineDaySurface() {
+  writeDayPrefs(applyChoice(readDayPrefs(), 'later'));
+  ui.sheet = null;
+  ui.primerQueued = false;
+  render();
+}
+
+async function acceptDaySurface() {
+  const os = await requestNotificationPermission();
+  noteOsStatus(os);
+  writeDayPrefs(applyPermissionResult(readDayPrefs(), os));
+  ui.sheet = null;
+  ui.primerQueued = false;
+  if (readDayPrefs().enabled) await syncDaySurface({ forceStart: true });
+  else if (os === 'denied') toast('Notifications stay off. You can turn them on in Settings.');
+  render();
 }
 
 function latchOnboarding() {
@@ -834,6 +890,7 @@ async function submitOnboardAuth(intent) {
 }
 
 export function render() {
+  consumePrimer();
   const root = document.getElementById('app');
   if (ui.screen === 'privacy') {
     document.title = 'Privacy policy — PepStep';
@@ -1347,6 +1404,10 @@ function applyWorkoutBack() {
 
 function dismissSheet() {
   if (!ui.sheet || ui.sheet.busy) return;
+  if (ui.sheet.type === 'notify-primer') {
+    declineDaySurface();
+    return;
+  }
   if (ui.sheet.type === 'custom-exercise') {
     closeCustomExerciseSheet();
     return;
@@ -2168,6 +2229,8 @@ function onClick(event) {
       await endLocalSession();
       clearLocalState();
       clearHealthDeviceCache();
+      await resetDaySurface();
+      ui.primerQueued = false;
       state = defaultState();
       resetOnboardUi();
       ui.sheet = null;
@@ -2192,6 +2255,8 @@ function onClick(event) {
         return;
       }
       clearLocalState();
+      await resetDaySurface();
+      ui.primerQueued = false;
       state = defaultState();
       resetOnboardUi();
       ui.sheet = null;
@@ -2224,6 +2289,21 @@ function onClick(event) {
     'dismiss-a2hs'() {
       dismissA2hs();
       render();
+    },
+    'notify-later'() {
+      declineDaySurface();
+    },
+    async 'notify-allow'() {
+      await acceptDaySurface();
+    },
+    async 'toggle-day-surface'() {
+      if (readDayPrefs().enabled) {
+        writeDayPrefs(applyChoice(readDayPrefs(), 'off'));
+        await stopDaySurface();
+        render();
+        return;
+      }
+      await acceptDaySurface();
     },
     async 'toggle-health'() {
       const health = getHealthSnapshot();
@@ -2667,7 +2747,11 @@ export function init() {
       state = next;
       saveState(state);
     },
+    onSignedIn() {
+      ui.primerQueued = true;
+    },
     onChange: render,
   });
   initHealth({ onChange: render });
+  initDaySurface({ getState: () => state, onChange: render });
 }

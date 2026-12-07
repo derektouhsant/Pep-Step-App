@@ -4,6 +4,7 @@ import AppPlugin
 import SplashScreenPlugin
 import StatusBarPlugin
 import HealthPlugin
+import LocalNotificationsPlugin
 
 public let isCapacitorApp = true
 
@@ -17,6 +18,7 @@ public enum CapacitorPluginRegistration {
         _ = SplashScreenPlugin.self
         _ = StatusBarPlugin.self
         _ = HealthPlugin.self
+        _ = LocalNotificationsPlugin.self
     }
 }
 
@@ -27,6 +29,7 @@ public enum CapacitorPluginRegistration {
 public class PepStepBridgeViewController: CAPBridgeViewController {
     public override func capacitorDidLoad() {
         bridge?.registerPluginInstance(HealthPlugin())
+        bridge?.registerPluginInstance(LocalNotificationsPlugin())
         lockWebViewToVerticalScroll()
     }
 
