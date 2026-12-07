@@ -1,5 +1,6 @@
 import { getSupabase } from '../cloud/supabase.js';
 import { todayISO } from '../utils.js';
+import { buildCoachContext, coachReply } from './coach.js';
 import { guardText, normalizeIntent, unclearIntent } from './intent.js';
 import { mockParse } from './mockParse.js';
 import { matchSnapshot, resolveIntent, summarize } from './resolve.js';
@@ -20,7 +21,13 @@ async function loadIntent(text, options) {
   const tryEdge = flag === 'edge' || (flag !== 'mock' && signedIn && supabase && !edgeUnavailable);
   if (!tryEdge) return { intent: mockParse(text), mode: 'mock', provider: '' };
   try {
-    const { data, error } = await supabase.functions.invoke('ai-parse', { body: { text } });
+    const { data, error } = await supabase.functions.invoke('ai-parse', {
+      body: {
+        text,
+        context: options.context || null,
+        history: Array.isArray(options.history) ? options.history.slice(-8) : [],
+      },
+    });
     if (!error && data?.ok && data.intent) {
       edgeUnavailable = false;
       return { intent: data.intent, mode: data.mode === 'guardrail' ? 'guardrail' : 'llm', provider: data.provider || '' };
@@ -63,20 +70,70 @@ async function foodsFor(query, options) {
   return local;
 }
 
+function coachContext(options, today) {
+  if (options.context) return options.context;
+  if (options.state) {
+    return buildCoachContext(options.state, {
+      today,
+      hour: options.hour ?? new Date().getHours(),
+    });
+  }
+  return null;
+}
+
 async function pack(rawText, intent, loaded, options) {
   const day = options.day || todayISO();
   const today = options.today || day;
+  const context = coachContext(options, today);
+  if (intent.kind === 'chat' || intent.kind === 'unclear') {
+    const blockedReply = intent.reply && guardText(intent.reply);
+    const text = blockedReply ? blockedReply.refusal : intent.reply || coachReply(rawText, context);
+    const resolved = {
+      day,
+      meal: null,
+      foods: [],
+      workout: null,
+      userCalorieEstimate: null,
+      intentKind: blockedReply ? 'refuse' : 'chat',
+      refusal: blockedReply ? blockedReply.refusal : null,
+      confidence: 'high',
+      reasons: [],
+      savable: false,
+      computedCalories: 0,
+      mode: loaded.mode,
+      provider: loaded.provider || '',
+    };
+    return {
+      rawText,
+      intent: blockedReply ? blockedReply : intent,
+      resolved,
+      summary: {
+        text,
+        lines: (context?.gaps || []).map((gap) => gap.text),
+        note:
+          loaded.mode === 'llm'
+            ? 'Phrased on the server from the goals and totals on this device.'
+            : 'From the goals and totals on this device. No model key needed.',
+      },
+      mode: loaded.mode,
+      provider: loaded.provider || '',
+      autoSave: false,
+      chat: !blockedReply,
+      context,
+      matches: { context, reasons: [] },
+    };
+  }
   const resolved =
-    intent.kind === 'refuse' || intent.kind === 'unclear'
+    intent.kind === 'refuse'
       ? {
           day,
           meal: null,
           foods: [],
           workout: null,
           userCalorieEstimate: null,
-          intentKind: intent.kind,
+          intentKind: 'refuse',
           refusal: intent.refusal,
-          confidence: intent.kind === 'refuse' ? 'high' : 'low',
+          confidence: 'high',
           reasons: [],
           savable: false,
           computedCalories: 0,
@@ -100,6 +157,8 @@ async function pack(rawText, intent, loaded, options) {
     mode: loaded.mode,
     provider: loaded.provider || '',
     autoSave: resolved.confidence === 'high' && resolved.savable,
+    chat: false,
+    context,
     matches: matchSnapshot(resolved),
   };
 }

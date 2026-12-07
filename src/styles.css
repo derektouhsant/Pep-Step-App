@@ -1357,6 +1357,30 @@ li,
   color: var(--pale);
 }
 
+.ai-checkin {
+  margin-bottom: var(--section-gap);
+}
+
+.ai-checkin-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--navy);
+  background: var(--pale);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+
+.ai-checkin-badge.hit {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.ai-checkin-text {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .ai-sheet {
   display: flex;
   flex-direction: column;

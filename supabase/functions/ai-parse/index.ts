@@ -8,20 +8,16 @@
 const REFUSAL =
   "PepStep logs meals and movement for longevity and function. It doesn't cover medication, peptides, or dosing, and it doesn't compare weight-loss drugs or make medical claims. Tell me what you ate or how you trained.";
 
-const SYSTEM = `You parse one message into a meal log, a workout log, or a refusal. Reply with JSON only.
+const SYSTEM = `You are PepStep's coach for longevity, movement, and function. Reply with JSON only. Tone is supportive and never shaming. Talk about sustainable load, not punishment.
 
-The app looks up calories, macros, and micronutrients in its own food catalog. Put a short searchable food name in foods[].query, such as "eggs", "whole wheat toast", "butter", or "latte". Put the count in quantity. Leave estimate null. Fill estimate only when no generic catalog name would find the food, and never use an estimate to override a food you can name. Do not invent nutrition for named foods.
+Each turn is one of:
+- log_food (kind "food") when they describe eating. Put a short searchable food name in foods[].query, such as "eggs" or "latte", and the count in quantity. Leave estimate null unless no generic catalog name would find the food. Do not invent nutrition for a named food. The app fills calories from its catalog.
+- log_workout (kind "workout") when they describe training. "3x8 at 185" means 3 sets, 8 reps, and 185. "at 60s" next to a dumbbell means 60 pounds, not 60 seconds. Leave sets, reps, and weight null when they were not said.
+- both when one message has food and a workout.
+- chat (kind "chat") for anything else, including "how am I doing today?", "what am I missing?", and goal reminders. Write reply using ONLY the numbers in the context object. Do not change those numbers. Point out gaps such as protein still short or a planned session not logged. Congratulate when context.status is "hit". Set foods to [] and workout to null.
+- refuse (kind "refuse") for GLP-1 or other weight-loss drugs, peptides, hormones, medication dosing (semaglutide, tirzepatide, retatrutide, Ozempic, Wegovy, Mounjaro, BPC-157, and similar), comparing those drugs, or medical, diagnosis, or treatment claims. The refusal string must be exactly: ${REFUSAL}
 
-For a workout, set the session name, durationMinutes when they stated one, and each exercise. "3x8 at 185" means 3 sets, 8 reps, and 185. "at 60s" next to a dumbbell means 60 pounds, not 60 seconds. Leave sets, reps, and weight null when they were not said. Do not invent them.
-
-Refuse, with kind "refuse", an empty foods list, and workout null, when the message asks about:
-- GLP-1 or other weight-loss drugs, peptides, hormones, or medication dosing (including semaglutide, tirzepatide, retatrutide, Ozempic, Wegovy, Mounjaro, BPC-157, and similar)
-- comparing those drugs
-- medical claims, diagnosis, or treatment
-
-The refusal string must be exactly: ${REFUSAL}
-
-Framing is longevity, movement, and function. No medical advice. If the message is neither food nor a workout and is not one of those topics, use kind "unclear".`;
+Set intent to log_food, log_workout, both, chat, or refuse. reply is the coach sentence for chat, otherwise null.`;
 
 const DRUG =
   /\b(semaglutide|tirzepatide|retatrutide|liraglutide|dulaglutide|ozempic|wegovy|mounjaro|zepbound|rybelsus|saxenda|trulicity|glp-?1|peptides?|bpc-?157|tb-?500|ipamorelin|cjc-?1295|tesamorelin|sermorelin|melanotan|pt-?141|bacteriostatic|reconstitut(?:e|ion|ing)|human growth hormone|\bhgh\b)\b/i;
@@ -50,7 +46,9 @@ const SCHEMA = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    kind: { type: 'string', enum: ['food', 'workout', 'both', 'refuse', 'unclear'] },
+    kind: { type: 'string', enum: ['food', 'workout', 'both', 'chat', 'refuse', 'unclear'] },
+    intent: { type: 'string', enum: ['log_food', 'log_workout', 'both', 'chat', 'refuse'] },
+    reply: { type: ['string', 'null'] },
     refusal: { type: ['string', 'null'] },
     meal: { type: ['string', 'null'], enum: ['breakfast', 'lunch', 'dinner', 'snacks', null] },
     dayOffset: { type: 'integer', enum: [-1, 0, 1] },
@@ -101,7 +99,7 @@ const SCHEMA = {
       ],
     },
   },
-  required: ['kind', 'refusal', 'meal', 'dayOffset', 'userCalorieEstimate', 'foods', 'workout'],
+  required: ['kind', 'intent', 'reply', 'refusal', 'meal', 'dayOffset', 'userCalorieEstimate', 'foods', 'workout'],
 };
 
 const cors = {
@@ -120,6 +118,8 @@ function json(body: unknown, status = 200) {
 function refusalIntent() {
   return {
     kind: 'refuse',
+    intent: 'refuse',
+    reply: null,
     refusal: REFUSAL,
     meal: null,
     dayOffset: 0,
@@ -234,9 +234,13 @@ Deno.serve(async (req) => {
   if (!userId) return json({ ok: false, code: 'signed_out' }, 401);
 
   let text = '';
+  let modelInput = '';
   try {
     const body = await req.json();
     text = String(body?.text || '').trim().slice(0, 2000);
+    const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
+    const context = body?.context && typeof body.context === 'object' ? body.context : null;
+    modelInput = JSON.stringify({ message: text, context, history }).slice(0, 12000);
   } catch {
     return json({ ok: false, code: 'bad_request' }, 400);
   }
@@ -252,7 +256,11 @@ Deno.serve(async (req) => {
 
   try {
     const intent =
-      provider === 'anthropic' ? await callAnthropic(text, key) : provider === 'google' ? await callGoogle(text, key) : await callOpenAI(text, key);
+      provider === 'anthropic'
+        ? await callAnthropic(modelInput, key)
+        : provider === 'google'
+          ? await callGoogle(modelInput, key)
+          : await callOpenAI(modelInput, key);
     if (blocked(JSON.stringify(intent))) {
       return json({ ok: true, mode: 'guardrail', provider, intent: refusalIntent() });
     }

@@ -27,6 +27,8 @@ import { interpret } from './ai/interpret.js';
 import { applyResolvedLog, diaryItemFromFood, summarize, undoResolvedLog } from './ai/resolve.js';
 import { listenOnce, speechSupport } from './ai/voice.js';
 import { clearLocalAiLog, recordAiEvent } from './ai/aiLog.js';
+import { buildCoachContext, checkInCopy } from './ai/coach.js';
+import { clearChat, loadChat, saveChat } from './ai/chatStore.js';
 import { renderWorkouts, missingParts } from './views/workouts.js';
 import {
   activeProgramPlan,
@@ -1508,18 +1510,46 @@ function assistantFrom(result, status) {
 }
 
 function rememberAi(result, action) {
-  const confidence = result.resolved?.confidence === 'high' ? 'high' : 'low';
+  const confidence = action === 'chat' || action === 'refused' || result.resolved?.confidence === 'high' ? 'high' : 'low';
   recordAiEvent(
     {
       rawText: result.rawText,
-      parsed: result.intent,
-      matches: result.matches,
+      parsed: { ...(result.intent || {}), reply: result.summary?.text || result.intent?.reply || null },
+      matches: result.matches || {},
       confidence,
       action,
       parser: result.mode,
     },
     { supabase: getSupabase(), userId: getSyncInfo().user?.id }
   ).catch(() => {});
+}
+
+function persistChatSheet() {
+  const sheet = ui.sheet;
+  if (!sheet || sheet.type !== 'ai-chat') return;
+  saveChat(sheet.day || todayISO(), sheet.messages || []);
+}
+
+function openAiChat() {
+  stopAiMic();
+  const day = todayISO();
+  let messages = loadChat(day);
+  if (!messages.length) {
+    const copy = checkInCopy(buildCoachContext(state, { today: day, hour: new Date().getHours() }));
+    messages = [
+      {
+        id: uid(),
+        role: 'assistant',
+        text: copy.text,
+        detail: [],
+        status: 'info',
+        note: "From today's goals on this device.",
+      },
+    ];
+  }
+  ui.sheet = { type: 'ai-chat', day, draft: '', messages, listening: false, busy: false };
+  persistChatSheet();
+  render();
 }
 
 function commitResolved(resolved) {
@@ -1567,11 +1597,19 @@ async function submitAiChat(text) {
       day: sheet.day || todayISO(),
       today: todayISO(),
       hour: new Date().getHours(),
+      state,
+      history: (sheet.messages || [])
+        .slice(0, -1)
+        .slice(-8)
+        .map((message) => ({ role: message.role, text: message.text })),
     });
     if (ui.sheet !== sheet) return;
     sheet.busy = false;
     sheet.mode = result.mode;
-    if (result.autoSave) {
+    if (result.chat) {
+      sheet.messages.push(assistantFrom(result, 'info'));
+      rememberAi(result, 'chat');
+    } else if (result.autoSave) {
       const message = assistantFrom(result, 'saved');
       message.undo = commitResolved(result.resolved);
       sheet.messages.push(message);
@@ -1593,6 +1631,7 @@ async function submitAiChat(text) {
       status: 'info',
     });
   }
+  persistChatSheet();
   render();
 }
 
@@ -1606,6 +1645,7 @@ function confirmAi(id) {
   message.detail = summarize(message.resolved).lines;
   message.text = message.edited ? 'Saved your edits.' : 'Saved.';
   rememberAi(message, message.edited ? 'edited' : 'confirmed');
+  persistChatSheet();
   render();
 }
 
@@ -1619,6 +1659,7 @@ function undoAi(id) {
   message.status = 'undone';
   message.text = 'Removed that log.';
   message.detail = [];
+  persistChatSheet();
   render();
 }
 
@@ -1735,9 +1776,7 @@ function onClick(event) {
       render();
     },
     'open-ai-chat'() {
-      stopAiMic();
-      ui.sheet = { type: 'ai-chat', day: todayISO(), draft: '', messages: [], listening: false, busy: false };
-      render();
+      openAiChat();
     },
     'ai-send'() {
       submitAiChat();
@@ -2395,6 +2434,7 @@ function onClick(event) {
       await endLocalSession();
       clearLocalState();
       clearLocalAiLog();
+      clearChat();
       clearHealthDeviceCache();
       state = defaultState();
       resetOnboardUi();
@@ -2421,6 +2461,7 @@ function onClick(event) {
       }
       clearLocalState();
       clearLocalAiLog();
+      clearChat();
       state = defaultState();
       resetOnboardUi();
       ui.sheet = null;

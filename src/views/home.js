@@ -15,6 +15,7 @@ import { isHealthConnect } from '../health/copy.js';
 import { formatMiles, visibleHealthWorkouts } from '../health/model.js';
 import { dayTotals, MEALS, renderEnergyBlock } from './diary.js';
 import { activeProgramPlan } from '../program.js';
+import { buildCoachContext, checkInCopy } from '../ai/coach.js';
 import { renderTodayProgramCard } from './programCard.js';
 
 function greeting() {
@@ -320,6 +321,20 @@ function weekCard(state, today, extraDays) {
   `;
 }
 
+function checkInCard(state, today) {
+  const copy = checkInCopy(buildCoachContext(state, { today, hour: new Date().getHours() }));
+  return `
+    <section class="card ai-checkin" data-ai-checkin data-status="${esc(copy.status)}">
+      <div class="row">
+        <span class="tiny">${esc(copy.label)}</span>
+        <span class="ai-checkin-badge ${esc(copy.status)}">${esc(copy.title)}</span>
+      </div>
+      <p class="ai-checkin-text">${esc(copy.text)}</p>
+      <button type="button" class="text-btn" data-act="open-ai-chat">Talk it through</button>
+    </section>
+  `;
+}
+
 export function renderHome(state, extras = {}) {
   const today = todayISO();
   const day = viewDay(state, today);
@@ -344,6 +359,8 @@ export function renderHome(state, extras = {}) {
       <span class="ai-launch-title">Tell PepStep what you ate or how you trained</span>
       <span class="ai-launch-meta">Type or tap the mic</span>
     </button>
+
+    ${checkInCard(state, today)}
 
     <section class="card">
       <div class="row">

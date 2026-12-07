@@ -3,6 +3,7 @@ import { FOODS } from '../src/data/foods.js';
 import { EXERCISES } from '../src/data/exercises.js';
 import { defaultState } from '../src/storage.js';
 import { guardText, calorieConflict, normalizeIntent } from '../src/ai/intent.js';
+import { buildCoachContext, checkInCopy, coachReply, goalGaps } from '../src/ai/coach.js';
 import { mockParse } from '../src/ai/mockParse.js';
 import { interpret } from '../src/ai/interpret.js';
 import { applyResolvedLog, diaryItemFromFood, undoResolvedLog } from '../src/ai/resolve.js';
@@ -10,6 +11,7 @@ import { isMissingAiLogTable } from '../src/ai/aiLog.js';
 import { renderHome } from '../src/views/home.js';
 import { renderChatSheet } from '../src/views/chatSheet.js';
 import { renderDiary } from '../src/views/diary.js';
+import { todayISO } from '../src/utils.js';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg);
@@ -26,6 +28,7 @@ function run(text, hour = 8) {
 const meal = await run('I had two eggs, toast with butter and a latte, think it was like 500 calories');
 assert(meal.mode === 'mock', 'the preview parser runs without an API key');
 assert(meal.intent.kind === 'food', 'the meal sentence is food');
+assert(meal.intent.intent === 'log_food', 'a meal is the log_food intent');
 assert(meal.intent.userCalorieEstimate === 500, 'the guessed calories are kept');
 assert(meal.intent.foods.map((item) => item.query).join('|') === 'eggs|toast|butter|latte', 'the meal splits into four foods');
 assert(meal.intent.foods[0].quantity === 2, 'two eggs is a quantity of 2');
@@ -100,6 +103,7 @@ assert(chicken.resolved.foods[0].reasons.includes('ambiguous_match'), 'chicken b
 
 const workout = await run('did chest: bench 3x8 at 185, incline dumbbell 3x10 at 60s, cable fly, 45 minutes', 18);
 assert(workout.intent.kind === 'workout', 'the chest sentence is a workout');
+assert(workout.intent.intent === 'log_workout', 'a workout is the log_workout intent');
 assert(workout.intent.workout.durationMinutes === 45, '45 minutes is the session length');
 assert(workout.intent.workout.name.toLowerCase() === 'chest', 'the session is named chest');
 const moves = workout.resolved.workout.exercises;
@@ -156,6 +160,7 @@ assert(runLog.resolved.confidence === 'high', 'a timed run with one match can sa
 const home = renderHome(defaultState(), {});
 assert(home.includes('data-act="open-ai-chat"'), 'Home has the chat button');
 assert(home.includes('Tell PepStep'), 'the chat button is labeled');
+assert(home.includes('data-ai-checkin'), 'Home has the daily check-in card');
 
 const sheet = renderChatSheet({
   messages: [
@@ -211,5 +216,81 @@ assert(
 assert(!isMissingAiLogTable({ code: '42501', message: 'permission denied for table ai_log_events' }), 'permission errors stay visible');
 assert(!calorieConflict(477, 500), 'the helper agrees 500 is close to 477');
 assert(calorieConflict(477, 900), 'the helper flags 900 against 477');
+assert(sql.includes("'chat'"), 'chat turns are an allowed log action');
+
+const gapContext = {
+  goals: { calories: 2200, protein: 170, carbs: 220, fat: 70, waterCups: 8 },
+  today: { calories: 1400, protein: 130, carbs: 150, fat: 40, water: 3, workoutLogged: false },
+  plan: { kind: 'ready', dayName: 'Leg day' },
+  recent: [],
+  hour: 19,
+};
+gapContext.gaps = goalGaps(gapContext);
+gapContext.status = gapContext.gaps.length ? 'open' : 'hit';
+assert(gapContext.gaps.some((gap) => gap.id === 'protein' && gap.short === 40), 'protein gap is 40 g');
+assert(gapContext.gaps.some((gap) => gap.text === 'planned Leg day not logged'), 'a planned session with no log is a gap');
+
+const doing = await interpret('how am I doing today?', {
+  parser: 'mock',
+  supabase: null,
+  context: gapContext,
+  day,
+  today: day,
+  hour: 19,
+});
+assert(doing.chat && doing.intent.intent === 'chat', 'a progress question is a chat turn');
+assert(doing.summary.text.includes('40 g protein short'), 'the coach names the protein gap');
+assert(doing.summary.text.includes('Leg day'), 'the coach names the planned session');
+assert(!doing.autoSave, 'a chat turn does not log food');
+
+const missing = coachReply('what am I missing?', gapContext);
+assert(missing.includes('40 g protein short') && missing.includes('Leg day'), 'a gap question lists what is still open');
+
+const hitContext = {
+  goals: { calories: 2200, protein: 170, carbs: 220, fat: 70, waterCups: 8 },
+  today: { calories: 2100, protein: 170, carbs: 210, fat: 68, water: 8, workoutLogged: true },
+  plan: { kind: 'ready', dayName: 'Leg day' },
+  recent: [],
+  hour: 19,
+};
+hitContext.gaps = goalGaps(hitContext);
+hitContext.status = hitContext.gaps.length ? 'open' : 'hit';
+assert(hitContext.status === 'hit', 'meeting the targets is a hit');
+const congrats = coachReply('how am I doing today?', hitContext);
+assert(congrats.includes('You hit today'), 'a finished day is congratulated');
+assert(checkInCopy(hitContext).title === 'Goals hit', 'the check-in card says the goals are hit');
+assert(checkInCopy(gapContext).status === 'missed', 'an evening with gaps is marked missed');
+
+const liveDay = todayISO();
+const coached = defaultState();
+coached.diary[liveDay] = {
+  water: 3,
+  meals: {
+    breakfast: [{ calories: 1400, protein: 130, carbs: 150, fat: 40, servings: 1 }],
+    lunch: [],
+    dinner: [],
+    snacks: [],
+  },
+};
+coached.plans = [
+  {
+    id: 'plan-1',
+    name: 'Plan',
+    source: 'program',
+    exercises: {
+      kind: 'program',
+      startDate: liveDay,
+      nextIndex: 0,
+      weeks: [{ week: 1, phase: '', days: [{ name: 'Leg day', rest: false, exercises: [] }] }],
+    },
+  },
+];
+const built = buildCoachContext(coached, { today: liveDay, hour: 19 });
+assert(built.today.protein === 130, 'today protein comes from the diary');
+assert(built.plan.dayName === 'Leg day', 'the planned day comes from the program');
+assert(built.gaps.some((gap) => gap.short === 40), 'the diary protein gap is 40 g');
+const card = renderHome(coached, {});
+assert(card.includes('40 g protein short'), 'the Home card states the protein gap');
+assert(card.includes('planned Leg day not logged'), 'the Home card states the missed session');
 
 console.log('ai chat log checks ok');

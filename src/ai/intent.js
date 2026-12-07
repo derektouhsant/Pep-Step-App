@@ -31,6 +31,8 @@ export function guardText(text) {
 export function refusalIntent() {
   return {
     kind: 'refuse',
+    intent: 'refuse',
+    reply: null,
     refusal: REFUSAL_TEXT,
     meal: null,
     dayOffset: 0,
@@ -110,11 +112,49 @@ function cleanExercise(item) {
   };
 }
 
+const KIND_FROM = {
+  food: 'food',
+  log_food: 'food',
+  workout: 'workout',
+  log_workout: 'workout',
+  both: 'both',
+  chat: 'chat',
+  refuse: 'refuse',
+  unclear: 'unclear',
+};
+
+export function intentName(kind) {
+  if (kind === 'food') return 'log_food';
+  if (kind === 'workout') return 'log_workout';
+  if (kind === 'both') return 'both';
+  if (kind === 'refuse') return 'refuse';
+  return 'chat';
+}
+
+function cleanReply(value) {
+  const text = String(value || '').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, 800) : null;
+}
+
 /** Drop anything outside the schema. Nutrition numbers from the model stay optional estimates. */
 export function normalizeIntent(raw) {
   if (!raw || typeof raw !== 'object') return unclearIntent();
-  const kind = ['food', 'workout', 'both', 'refuse', 'unclear'].includes(raw.kind) ? raw.kind : 'unclear';
-  if (kind === 'refuse') return refusalIntent();
+  const named = KIND_FROM[raw.intent] || KIND_FROM[raw.kind] || 'unclear';
+  if (named === 'refuse') return refusalIntent();
+  if (named === 'chat' || named === 'unclear') {
+    return {
+      kind: 'chat',
+      intent: 'chat',
+      reply: cleanReply(raw.reply),
+      refusal: null,
+      meal: null,
+      dayOffset: 0,
+      userCalorieEstimate: null,
+      foods: [],
+      workout: null,
+    };
+  }
+  const kind = named;
   const meal = MEALS.has(raw.meal) ? raw.meal : null;
   let dayOffset = Number(raw.dayOffset);
   if (dayOffset !== -1 && dayOffset !== 0 && dayOffset !== 1) dayOffset = 0;
@@ -141,6 +181,8 @@ export function normalizeIntent(raw) {
   else if (foods.length) nextKind = 'food';
   return {
     kind: nextKind,
+    intent: intentName(nextKind),
+    reply: null,
     refusal: null,
     meal,
     dayOffset,

@@ -20,7 +20,7 @@ create table if not exists public.ai_log_events (
   confidence text not null,
   action text not null,
   constraint ai_log_events_confidence_check check (confidence in ('high', 'low')),
-  constraint ai_log_events_action_check check (action in ('saved', 'confirmed', 'edited', 'undone', 'refused', 'dismissed'))
+  constraint ai_log_events_action_check check (action in ('saved', 'confirmed', 'edited', 'undone', 'refused', 'dismissed', 'chat'))
 );
 
 create index if not exists ai_log_events_user_created_idx

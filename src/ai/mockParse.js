@@ -194,8 +194,30 @@ function parseWorkout(text) {
   };
 }
 
+function isCoachQuestion(text) {
+  if (/\b(i had|i ate|i've had|did|trained|bench|\d+\s*x\s*\d+)\b/i.test(text)) return false;
+  return (
+    /\b(how am i|how'm i|doing today|what am i missing|missing today|my goals|remind me|on track|check-?in|how's my day|how is my day|what are my goals|targets)\b/i.test(
+      text
+    ) || /\?\s*$/.test(text)
+  );
+}
+
 export function mockParse(text) {
   const original = strip(text);
+  if (isCoachQuestion(original)) {
+    return {
+      kind: 'chat',
+      intent: 'chat',
+      reply: null,
+      refusal: null,
+      meal: null,
+      dayOffset: 0,
+      userCalorieEstimate: null,
+      foods: [],
+      workout: null,
+    };
+  }
   const dayOffset = dayOffsetFromText(original);
   const meal = mealFromText(original);
   const { text: withoutCalories, estimate } = pullCalorieEstimate(original);
@@ -209,13 +231,16 @@ export function mockParse(text) {
   if (foods.length && session) kind = 'both';
   else if (session) kind = 'workout';
   else if (foods.length) kind = 'food';
+  const nextKind = kind === 'unclear' ? 'chat' : kind;
   return {
-    kind,
+    kind: nextKind,
+    intent: nextKind === 'food' ? 'log_food' : nextKind === 'workout' ? 'log_workout' : nextKind === 'both' ? 'both' : 'chat',
+    reply: null,
     refusal: null,
-    meal,
+    meal: nextKind === 'chat' ? null : meal,
     dayOffset,
-    userCalorieEstimate: estimate,
-    foods: kind === 'workout' ? [] : foods,
-    workout: kind === 'food' ? null : session,
+    userCalorieEstimate: nextKind === 'chat' ? null : estimate,
+    foods: nextKind === 'workout' || nextKind === 'chat' ? [] : foods,
+    workout: nextKind === 'food' || nextKind === 'chat' ? null : session,
   };
 }

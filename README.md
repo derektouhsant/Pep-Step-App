@@ -257,7 +257,7 @@ The privacy policy is a public page at `/privacy` (https://pep-step-app.vercel.a
 
 ## AI chat log (preview)
 
-Home has **Tell PepStep**. Type or speak a meal or a workout. A clean parse is saved for the current day, with Undo. A shaky parse (no catalog match, an unclear amount, or a calorie guess that is far from the catalog) asks for one Confirm or Edit before it writes.
+Home has **Tell PepStep**. The sheet keeps today's conversation. Type or speak a meal or a workout and it still logs, with Undo or a Confirm step. Ask how the day is going and the reply uses the goals, totals, water, and planned session already saved in PepStep. A check-in card on Home is computed on the device from those same numbers. The model, when it is connected, only phrases that picture.
 
 Nutrition numbers come from the food catalog (the bundled list, then Supabase search when it is configured). The model, when it is connected, only reads the sentence into foods, amounts, and exercises. A model calorie estimate is used only when nothing in the catalog matches, and it is marked estimated.
 
@@ -265,7 +265,7 @@ The website preview uses the browser Web Speech API for the mic. iPhone and Andr
 
 Signed out, parsing stays on the device (`VITE_AI_PARSER` unset or `mock`). Signed in, the app calls the `ai-parse` Edge Function. If that function is missing or has no key, the device parser is used and the screen says so. Set `VITE_AI_PARSER=edge` only when the function must be required.
 
-The correctness log is `supabase/migrations/007_ai_log_events.sql`. Paste it into the Supabase SQL editor after review. Do not run it from the app. Until it exists, events stay on the device and logging still works.
+The correctness log is `supabase/migrations/007_ai_log_events.sql`. A chat reply is stored with action `chat`: the person's words in `raw_text`, and the intent plus reply in `parsed`. Paste the file into the Supabase SQL editor after review. Do not run it from the app. Until it exists, events stay on the device and the chat still works.
 
 Deploy the function and set the secret (the key never goes in Vite):
 
