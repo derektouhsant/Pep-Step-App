@@ -96,7 +96,7 @@ function parseFoodChunk(raw) {
     return { query, quantity: null, unit: null, ambiguousQuantity: true, estimate: null };
   }
   const match = text.match(
-    /^(?:(\d+(?:\.\d+)?)|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half))(?:\s+(large|medium|small|slices?|cups?|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|g|grams?|ml))?\s+(.+)$/i
+    /^(?:(\d+(?:\.\d+)?)|(a|an|one|two|three|four|five|six|seven|eight|nine|ten|half))(?:\s+(large|medium|small|slices?|cups?|tbsp|tablespoons?|tsp|teaspoons?|shots?|oz|ounces?|g|grams?|ml))?\s+(.+)$/i
   );
   if (match) {
     const quantity = match[1] ? Number(match[1]) : NUMBER_WORDS[match[2].toLowerCase()];
