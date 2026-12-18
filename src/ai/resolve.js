@@ -2,7 +2,7 @@ import { foodWithPortion, loggedFoodName, portionsOf } from '../data/foodSearch.
 import { addDays } from '../utils.js';
 import { calorieConflict, mealForHour } from './intent.js';
 
-const IGNORE = new Set(['cooked', 'raw', 'boiled', 'baked', 'roasted', 'grilled', 'fried']);
+const IGNORE = new Set(['cooked', 'raw', 'boiled', 'baked', 'roasted', 'grilled', 'fried', 'shot', 'shots', 'jigger', 'of']);
 const EXTRA_PENALTY = new Set([
   'incline',
   'decline',

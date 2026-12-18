@@ -155,6 +155,43 @@ Whole milk|1 cup|149|12|8|8
 Cream cheese|2 tbsp|99|2|2|10
 Feta cheese|1 oz|75|1.2|4|6
 Olive oil vinaigrette|2 tbsp|120|2|0|13
+# liquor and spirits — USDA 80-proof shots are 97 kcal with 0 g protein, carbs, and fat
+Liquor, distilled spirits|1.5 fl oz (1 shot)|97|0|0|0
+Vodka|1.5 fl oz (1 shot)|97|0|0|0
+Tequila|1.5 fl oz (1 shot)|97|0|0|0
+Whiskey|1.5 fl oz (1 shot)|97|0|0|0
+Bourbon|1.5 fl oz (1 shot)|97|0|0|0
+Scotch|1.5 fl oz (1 shot)|97|0|0|0
+Rye whiskey|1.5 fl oz (1 shot)|97|0|0|0
+Rum|1.5 fl oz (1 shot)|97|0|0|0
+White rum|1.5 fl oz (1 shot)|97|0|0|0
+Dark rum|1.5 fl oz (1 shot)|97|0|0|0
+Spiced rum|1.5 fl oz (1 shot)|86|0.5|0|0
+Gin|1.5 fl oz (1 shot)|97|0|0|0
+Brandy|1.5 fl oz (1 shot)|97|0|0|0
+Cognac|1.5 fl oz (1 shot)|97|0|0|0
+Mezcal|1.5 fl oz (1 shot)|97|0|0|0
+Sake|3 fl oz|117|4.4|0.4|0
+Soju|1.5 fl oz (1 shot)|64|0|0|0
+Fireball, cinnamon whiskey|1.5 fl oz (1 shot)|125|11|0|0
+Baileys, Irish cream|1.5 fl oz (1 shot)|154|9.8|1.3|7.4
+Kahlua, coffee liqueur|1.5 fl oz (1 shot)|175|24.3|0.1|0.2
+Triple sec|1.5 fl oz (1 shot)|126|14.9|0|0.1
+Amaretto|1.5 fl oz (1 shot)|126|14.9|0|0.1
+Jagermeister|1.5 fl oz (1 shot)|126|14.9|0|0.1
+Peach schnapps|1.5 fl oz (1 shot)|126|14.9|0|0.1
+Aperol|1.5 fl oz (1 shot)|74|11.6|0|0
+Campari|1.5 fl oz (1 shot)|108|11.5|0|0
+Vodka soda|1 drink (225g)|133|0|0|0
+Rum and Coke|1 drink (225g)|200|17.6|0|0.4
+Gin and tonic|1 drink (225g)|189|14.8|0|0
+Margarita|1 drink (225g)|274|36.2|0.2|0.2
+Old fashioned|1 drink (180g)|295|11|0.3|0.1
+Whiskey sour|1 drink (225g)|277|36.2|0.2|0.2
+Moscow mule|1 drink (225g)|205|19.3|0|0
+Paloma|1 drink|144|13|0|0
+Espresso martini|1 drink|216|16.3|0|0.1
+Long Island iced tea|1 drink (225g)|241|19.5|0|0.3
 `;
 
 export const FOODS = parseFoods(RAW);

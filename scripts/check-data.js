@@ -39,6 +39,18 @@ if (FOODS.some((f) => !f.name || Number.isNaN(f.calories))) {
   throw new Error('Food data is malformed');
 }
 
+const vodka = FOODS.find((f) => f.name === 'Vodka');
+if (!vodka || vodka.serving !== '1.5 fl oz (1 shot)' || vodka.calories !== 97 || vodka.carbs !== 0 || vodka.protein !== 0 || vodka.fat !== 0) {
+  throw new Error('Vodka should be a 97 kcal 80-proof shot with no macros');
+}
+if (!FOODS.some((f) => f.name === 'Liquor, distilled spirits')) {
+  throw new Error('The bundled list should include liquor');
+}
+const spiritShot = FOODS.filter((f) => f.serving === '1.5 fl oz (1 shot)' && f.calories === 97 && f.carbs === 0 && f.protein === 0 && f.fat === 0);
+if (spiritShot.length < 10) {
+  throw new Error(`Expected the core 80-proof spirits, got ${spiritShot.length}`);
+}
+
 const treadmill = EXERCISES.find((e) => e.id === 'treadmill');
 if (!treadmill || treadmill.log !== 'treadmill' || treadmill.bodyPart !== 'cardio') {
   throw new Error('Treadmill exercise missing from the cardio list');

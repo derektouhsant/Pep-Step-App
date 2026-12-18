@@ -185,4 +185,15 @@ assert(!/service_role/i.test(app + catalog), 'the app does not use the service r
 assert(catalog.includes("rpc('search_foods'"), 'search goes through the read-only function');
 assert(FOODS.length >= 80, 'the bundled common-food list is still in the app');
 
+const vodkaHits = rankLocalFoods(FOODS, 'vodka');
+assert(vodkaHits[0]?.name === 'Vodka', 'vodka ranks the straight spirit ahead of mixed drinks');
+assert(vodkaHits.some((food) => food.name === 'Vodka soda'), 'vodka also finds the mixed drink');
+assert(vodkaHits[0].calories === 97 && vodkaHits[0].carbs === 0 && vodkaHits[0].protein === 0 && vodkaHits[0].fat === 0, 'a vodka shot keeps alcohol calories with zero macros');
+assert(rankLocalFoods(FOODS, 'liquor').some((food) => food.name === 'Liquor, distilled spirits'), 'liquor is searchable');
+assert(rankLocalFoods(FOODS, 'spirits').some((food) => food.name === 'Liquor, distilled spirits'), 'distilled spirits are searchable');
+assert(rankLocalFoods(FOODS, 'kahlua')[0]?.name === 'Kahlua, coffee liqueur', 'a brand name finds the coffee liqueur');
+assert(rankLocalFoods(FOODS, 'margarita')[0]?.name === 'Margarita', 'a cocktail name finds the margarita');
+assert(rankLocalFoods(FOODS, 'coffee')[0]?.name === 'Black coffee', 'plain coffee still ranks ahead of coffee liqueur');
+assert(per100Complete({ calories: 231, protein: 0, carbs: 0, fat: 0 }), '80-proof spirits stay valid when calories come from alcohol');
+
 console.log(`OK: food search, ${FOODS.length} common foods, catalog migration`);
