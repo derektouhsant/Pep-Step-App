@@ -72,6 +72,7 @@ import {
   withEstimate,
 } from './onboarding.js';
 import { buildPersonalizedPlan } from './planBuild.js';
+import { renderAlcoholWarning } from './views/alcoholWarning.js';
 import { renderExerciseAddSlot, renderExerciseRows, renderExerciseSheet, renderFoodSheet } from './views/customForm.js';
 import { isPrivacyPath, privacyHref, renderPrivacy } from './privacy.js';
 import { isGhostSheetDismiss } from './sheetTap.js';
@@ -325,6 +326,7 @@ function entrySheet(s) {
         <div class="grab"></div>
         <h3 style="margin:0 0 8px;color:var(--navy)">${esc(item.name)}</h3>
         <p class="muted">${esc(item.serving)}</p>
+        ${renderAlcoholWarning(item)}
         <div class="field"><label for="entry-servings">Servings</label><input id="entry-servings" data-act="entry-servings" inputmode="decimal" autocomplete="off" value="${esc(item.servings)}" /></div>
         <button class="primary-btn" data-act="save-entry">Update</button>
         <button class="danger" style="width:100%;margin-top:12px" data-act="delete-entry">Remove from diary</button>
@@ -1337,6 +1339,7 @@ function logFood(food, meal, servings = 1) {
       fat: food.fat,
       fiber: food.fiber,
       sugar: food.sugar,
+      alcohol: food.alcohol,
     },
     servings,
     uid()

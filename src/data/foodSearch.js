@@ -1,3 +1,5 @@
+import { isAlcoholFood } from './alcohol.js';
+
 /** Shared food-search ranking. Custom "My item" foods sort ahead of the catalog. */
 
 export const FOOD_DATA_CREDIT = 'Food data from USDA FoodData Central and Open Food Facts (ODbL).';
@@ -190,6 +192,7 @@ export function foodFromCatalogRow(row) {
       barcode: String(row.barcode || '').replace(/\D/g, ''),
       portions,
       searchText: row.search_text || foodSearchText(row),
+      alcohol: isAlcoholFood({ name: row.name, brand: row.brand }),
     },
     0
   );

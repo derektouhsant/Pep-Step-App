@@ -1,5 +1,6 @@
 import { esc } from '../utils.js';
 import { speechSupport } from '../ai/voice.js';
+import { renderAlcoholWarning, resolvedHasAlcohol } from './alcoholWarning.js';
 
 function bubble(message) {
   if (message.role === 'user') {
@@ -12,6 +13,7 @@ function bubble(message) {
     <div class="ai-msg assistant">
       <p>${esc(message.text)}</p>
       ${lines ? `<ul class="ai-lines">${lines}</ul>` : ''}
+      ${resolvedHasAlcohol(message.resolved) ? renderAlcoholWarning({ alcohol: true }) : ''}
       ${check ? confirmCard(message) : ''}
       ${saved ? `<button type="button" class="text-btn" data-act="ai-undo" data-id="${esc(message.id)}">Undo</button>` : ''}
       ${message.note ? `<p class="ai-note">${esc(message.note)}</p>` : ''}

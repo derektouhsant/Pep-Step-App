@@ -1,4 +1,5 @@
 import { esc, round1 } from '../utils.js';
+import { renderAlcoholWarning } from './alcoholWarning.js';
 import { renderDateNav } from './dateNav.js';
 
 const MEALS = [
@@ -90,7 +91,8 @@ function mealCard(meal, items) {
           <div class="food-meta">${esc(foodMeta(item))}</div>
         </button>
         <div class="food-cals">${Math.round(item.calories * item.servings)}</div>
-      </div>`
+      </div>
+      ${renderAlcoholWarning(item)}`
         )
         .join('')
     : `<p class="empty-meal">Nothing logged yet</p>`;

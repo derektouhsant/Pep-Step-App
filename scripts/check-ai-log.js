@@ -10,6 +10,7 @@ import { applyResolvedLog, diaryItemFromFood, undoResolvedLog } from '../src/ai/
 import { isMissingAiLogTable } from '../src/ai/aiLog.js';
 import { renderHome } from '../src/views/home.js';
 import { renderChatSheet } from '../src/views/chatSheet.js';
+import { ALCOHOL_WARNING } from '../src/data/alcohol.js';
 import { renderDiary } from '../src/views/diary.js';
 import { daySnapshot } from '../src/lockscreen/model.js';
 import { todayISO } from '../src/utils.js';
@@ -115,6 +116,42 @@ assert(twoWhiskeys.resolved.computedCalories === 194, 'two whiskey shots are 194
 
 const margarita = await run('I had a margarita', 21);
 assert(margarita.resolved.foods[0].match?.name === 'Margarita', 'a margarita matches the bundled cocktail');
+assert(margarita.resolved.foods[0].match?.alcohol, 'a logged margarita keeps the alcohol flag');
+const vodkaChat = renderChatSheet({
+  messages: [
+    {
+      id: 'vodka-1',
+      role: 'assistant',
+      text: 'Logged. Catalog total 97 cal.',
+      detail: ['1 × Vodka · 97 cal'],
+      status: 'saved',
+      undo: { day: '2026-12-04' },
+      resolved: vodkaShot.resolved,
+    },
+  ],
+  draft: '',
+  listening: false,
+  busy: false,
+});
+assert(vodkaChat.includes('data-alcohol-warning'), 'the chat log card shows the liquor warning');
+assert(vodkaChat.includes(ALCOHOL_WARNING), 'the chat warning uses the muscle copy');
+const mealChat = renderChatSheet({
+  messages: [
+    {
+      id: 'meal-1',
+      role: 'assistant',
+      text: 'Logged.',
+      detail: ['2 × Egg (large)'],
+      status: 'saved',
+      undo: { day: '2026-12-04' },
+      resolved: meal.resolved,
+    },
+  ],
+  draft: '',
+  listening: false,
+  busy: false,
+});
+assert(!mealChat.includes('data-alcohol-warning'), 'a regular meal chat card does not show the liquor warning');
 
 const workout = await run('did chest: bench 3x8 at 185, incline dumbbell 3x10 at 60s, cable fly, 45 minutes', 18);
 assert(workout.intent.kind === 'workout', 'the chest sentence is a workout');

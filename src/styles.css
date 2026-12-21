@@ -2222,6 +2222,62 @@ li,
   vertical-align: 1px;
 }
 
+.alcohol-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f8ecee;
+  color: #7a3140;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+}
+
+.alcohol-warn {
+  margin: 10px 0 4px;
+  padding: 12px 14px;
+  border: 1.5px solid #7a3140;
+  border-radius: 12px;
+  background: #f8ecee;
+  color: #5c2430;
+}
+
+.alcohol-warn strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.alcohol-warn p {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.food-item + .alcohol-warn {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .alcohol-tag {
+    background: #3a1c24;
+    color: #f3c5ce;
+  }
+
+  .alcohol-warn {
+    border-color: #e8a0ad;
+    background: #3a1c24;
+    color: #f8e6ea;
+  }
+}
+
 .add-custom {
   display: block;
   width: 100%;

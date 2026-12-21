@@ -5,6 +5,7 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const { FOODS } = await import(pathToFileURL(path.join(root, 'src/data/foods.js')).href);
+const { isAlcoholFood } = await import(pathToFileURL(path.join(root, 'src/data/alcohol.js')).href);
 const { EXERCISES, BODY_PARTS, exercisesByPart } = await import(
   pathToFileURL(path.join(root, 'src/data/exercises.js')).href
 );
@@ -49,6 +50,56 @@ if (!FOODS.some((f) => f.name === 'Liquor, distilled spirits')) {
 const spiritShot = FOODS.filter((f) => f.serving === '1.5 fl oz (1 shot)' && f.calories === 97 && f.carbs === 0 && f.protein === 0 && f.fat === 0);
 if (spiritShot.length < 10) {
   throw new Error(`Expected the core 80-proof spirits, got ${spiritShot.length}`);
+}
+const liquorNames = [
+  'Liquor, distilled spirits',
+  'Vodka',
+  'Tequila',
+  'Whiskey',
+  'Bourbon',
+  'Scotch',
+  'Rye whiskey',
+  'Rum',
+  'White rum',
+  'Dark rum',
+  'Spiced rum',
+  'Gin',
+  'Brandy',
+  'Cognac',
+  'Mezcal',
+  'Sake',
+  'Soju',
+  'Fireball, cinnamon whiskey',
+  'Baileys, Irish cream',
+  'Kahlua, coffee liqueur',
+  'Triple sec',
+  'Amaretto',
+  'Jagermeister',
+  'Peach schnapps',
+  'Aperol',
+  'Campari',
+  'Vodka soda',
+  'Rum and Coke',
+  'Gin and tonic',
+  'Margarita',
+  'Old fashioned',
+  'Whiskey sour',
+  'Moscow mule',
+  'Paloma',
+  'Espresso martini',
+  'Long Island iced tea',
+];
+for (const name of liquorNames) {
+  const food = FOODS.find((item) => item.name === name);
+  if (!food?.alcohol || !isAlcoholFood(food)) {
+    throw new Error(`${name} should carry the alcohol warning flag`);
+  }
+}
+if (FOODS.filter((food) => food.alcohol).length !== liquorNames.length) {
+  throw new Error('Only the liquor list should be tagged alcohol');
+}
+if (FOODS.some((food) => !liquorNames.includes(food.name) && (food.alcohol || isAlcoholFood(food)))) {
+  throw new Error('A non-liquor food was tagged as alcohol');
 }
 
 const treadmill = EXERCISES.find((e) => e.id === 'treadmill');
