@@ -21,6 +21,8 @@ import { esc, uid, todayISO, addDays, num } from './utils.js';
 import { dateSwipeDelta, explicitWorkoutDay, workoutDay } from './workoutDay.js';
 import { icons } from './icons.js';
 import { renderDiary, MEALS, dayTotals, calorieProgress } from './views/diary.js';
+import { renderHighlightSheet, renderNutrientSheet } from './views/microReport.js';
+import { normalizeMicroPrefs, setCustomTarget, toggleHighlighted } from './micros.js';
 import { renderHome, firstEmptyMeal } from './views/home.js';
 import { renderChatSheet } from './views/chatSheet.js';
 import { interpret } from './ai/interpret.js';
@@ -124,6 +126,7 @@ const ui = {
   authSentKind: '',
   authScreen: '',
   screen: 'app',
+  diaryPane: 'diary',
   privacyFromApp: false,
   accountNotice: '',
   onboardStep: 0,
@@ -272,6 +275,8 @@ function renderSheet() {
   if (s.type === 'confirm-delete-account-final') return deleteAccountFinalSheet(s);
   if (s.type === 'ai-chat') return renderChatSheet(s);
   if (s.type === 'notify-primer') return renderPrimer();
+  if (s.type === 'nutrient') return renderNutrientSheet(state, day(), s.nutrientId, s.draft || {});
+  if (s.type === 'highlights') return renderHighlightSheet(state);
   return '';
 }
 
@@ -1337,9 +1342,10 @@ function logFood(food, meal, servings = 1) {
       protein: food.protein,
       carbs: food.carbs,
       fat: food.fat,
-      fiber: food.fiber,
+      fiber: food.fiber ?? food.micros?.fiber,
       sugar: food.sugar,
       alcohol: food.alcohol,
+      micros: food.micros,
     },
     servings,
     uid()
@@ -1493,6 +1499,11 @@ function stepBack() {
   }
   if (ui.sheet) {
     dismissSheet();
+    return true;
+  }
+  if (ui.tab === 'diary' && ui.diaryPane === 'micros') {
+    ui.diaryPane = 'diary';
+    render();
     return true;
   }
   if (ui.tab === 'workouts' && ui.workoutView !== 'home') return applyWorkoutBack();
@@ -1843,11 +1854,13 @@ function onClick(event) {
         ui.browseReturn = 'home';
       }
       ui.tab = next;
+      if (next !== 'diary') ui.diaryPane = 'diary';
       render();
     },
     'go-diary'() {
       ui.tab = 'diary';
       ui.date = todayISO();
+      ui.diaryPane = 'diary';
       render();
     },
     'go-workouts'() {
@@ -1927,6 +1940,40 @@ function onClick(event) {
       ui.sheet = { type: 'goals' };
       render();
     },
+    'open-micro-report'() {
+      ui.tab = 'diary';
+      ui.diaryPane = 'micros';
+      render();
+    },
+    'close-micro-report'() {
+      ui.diaryPane = 'diary';
+      render();
+    },
+    'open-nutrient'() {
+      ui.sheet = { type: 'nutrient', nutrientId: btn.dataset.id, draft: {} };
+      render();
+    },
+    'edit-highlighted'() {
+      ui.sheet = { type: 'highlights' };
+      render();
+    },
+    'toggle-highlight'() {
+      state.microPrefs = toggleHighlighted(state.microPrefs, btn.dataset.id);
+      persist();
+      render();
+    },
+    'save-micro-target'() {
+      const id = btn.dataset.id;
+      const custom = Boolean(document.querySelector('[data-act="toggle-custom-target"]')?.checked);
+      const min = document.querySelector('#micro-min')?.value;
+      const max = document.querySelector('#micro-max')?.value;
+      state.microPrefs = setCustomTarget(normalizeMicroPrefs(state.microPrefs), id, { custom, min, max });
+      persist();
+      ui.sheet = { type: 'nutrient', nutrientId: id, draft: {} };
+      toast(custom ? 'Custom targets saved' : 'Using reference targets');
+      render();
+    },
+    noop() {},
     'open-food'() {
       ui.sheet = { type: 'food', meal: btn.dataset.meal, query: '', servings: 1, food: null };
       render();
@@ -2652,6 +2699,20 @@ function onInput(event) {
   if (el.matches('[data-keep]')) rememberCaret(el);
 
   const act = el.dataset.act;
+  if (act === 'toggle-custom-target' && ui.sheet?.type === 'nutrient') {
+    const custom = Boolean(el.checked);
+    ui.sheet = {
+      ...ui.sheet,
+      draft: {
+        ...(ui.sheet.draft || {}),
+        custom,
+        min: document.querySelector('#micro-min')?.value,
+        max: document.querySelector('#micro-max')?.value,
+      },
+    };
+    render();
+    return;
+  }
   if (act === 'food-query') {
     captureOpenDraft();
     if (ui.sheet?.draft && !ui.sheet.draft.nameTouched && !ui.sheet.draft.id) {
@@ -3037,6 +3098,7 @@ export function init() {
   lockNativeViewport();
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
+  document.addEventListener('change', onInput);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', onKey);
   document.addEventListener('touchstart', onSheetTouchStart, { passive: true });

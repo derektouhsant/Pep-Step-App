@@ -1,5 +1,6 @@
 import { mergeOnboarding } from '../onboarding.js';
 import { DEFAULT_GOALS } from '../storage.js';
+import { mergeMicroPrefs } from '../micros.js';
 
 const MEAL_IDS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 
@@ -115,6 +116,7 @@ export function mergeStates(local, cloud) {
     lastSets: mergeLastSets(left.lastSets, right.lastSets),
     activeWorkout: mergeActiveWorkout(left.activeWorkout, right.activeWorkout, workoutHistory),
     onboarding: mergeOnboarding(left.onboarding, right.onboarding),
+    microPrefs: mergeMicroPrefs(left.microPrefs, right.microPrefs),
     meta: {
       ...(right.meta || {}),
       ...(left.meta || {}),

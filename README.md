@@ -15,7 +15,7 @@ Peptide catalog, logbook, reminders, shop, and regimen tools are **intentionally
 ## Tabs
 
 1. **Home** (default) — today overview of diary nutrition (calories left, macros, water, meal snapshot) and workouts (none / in progress / finished), plus a light 7-day movement glance from existing logs. Cards and CTAs jump into Diary or Workouts.
-2. **Diary** — calorie ring, macro bars, meals, water cups, editable goals, sample foods + custom entries
+2. **Diary** — calorie ring, macro bars, meals, water cups, editable goals, sample foods + custom entries, plus a Daily micronutrient report with reference targets, highlighted nutrients, and balance ratios
 3. **Workouts** — start / resume / finish, previous performance, browse ~200 exercises by body part, DIY or AI plan builder, video placeholders. **Treadmill** (Cardio) logs incline, speed (mph), and time with scroll wheels. Other cardio still logs minutes and calories. Strength stays sets, reps, and load.
 4. **More** — account / cloud sync, delete account (when signed in), Add to Home Screen tip, brand, [privacy policy](https://pep-step-app.vercel.app/privacy), [pepstepguide.com](https://pepstepguide.com), [support@pepstepguide.com](mailto:support@pepstepguide.com), not-medical-advice disclaimer
 
@@ -55,6 +55,7 @@ npm run check-data
 npm run check-sync
 npm run check-food-search
 npm run check-onboarding
+npm run check-micros
 ```
 
 ## Set up Supabase (cloud sync)

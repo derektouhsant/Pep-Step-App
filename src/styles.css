@@ -2489,3 +2489,403 @@ li,
 .lock-check {
   color: #7dcea0;
 }
+
+/* Micronutrient daily report */
+.micro-entry .steel-btn {
+  flex-shrink: 0;
+}
+
+.micro-title {
+  margin: 4px 0 8px;
+  color: var(--navy);
+  font-family: var(--display);
+  font-size: 22px;
+}
+
+.micro-score-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.micro-score-row.highlights {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.micro-ring {
+  border: 0;
+  background: transparent;
+  padding: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--navy);
+}
+
+.micro-ring svg {
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+
+.micro-ring-bg,
+.micro-ring-fg {
+  fill: none;
+  stroke-width: 4;
+}
+
+.micro-ring-bg {
+  stroke: var(--pale);
+}
+
+.micro-ring-fg {
+  stroke: var(--steel);
+  stroke-linecap: round;
+}
+
+.micro-ring.mid .micro-ring-fg {
+  stroke: #c9842a;
+}
+
+.micro-ring.met .micro-ring-fg {
+  stroke: #2f8f5b;
+}
+
+.micro-ring-num {
+  margin-top: -38px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.micro-ring-label {
+  margin-top: 22px;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.micro-bar {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 8px 0;
+  text-align: left;
+  color: inherit;
+}
+
+.micro-bar-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.micro-bar-amt,
+.micro-bar-pct {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.micro-bar-pct.met {
+  color: #2f8f5b;
+}
+
+.micro-bar-pct.over {
+  color: #b42318;
+}
+
+.micro-track {
+  margin-top: 6px;
+  height: 8px;
+  background: var(--pale);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.micro-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: #9aa8b5;
+}
+
+.micro-fill.met {
+  background: #2f8f5b;
+}
+
+.micro-fill.over {
+  background: #d97706;
+}
+
+.gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.gauge {
+  background: var(--pale);
+  border-radius: 16px;
+  padding: 10px 8px 12px;
+  text-align: center;
+}
+
+.gauge svg {
+  width: 100%;
+  height: auto;
+}
+
+.gauge-track {
+  fill: none;
+  stroke: #d5dee6;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.gauge-opt {
+  fill: none;
+  stroke: #2f8f5b;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.gauge-needle {
+  stroke: var(--navy);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.gauge-hub {
+  fill: var(--navy);
+}
+
+.gauge-value {
+  font-weight: 800;
+  color: var(--navy);
+  font-size: 16px;
+}
+
+.gauge-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.gauge-note {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.gauge.off .gauge-value {
+  color: #b45309;
+}
+
+.range-bar {
+  position: relative;
+  height: 14px;
+  margin: 18px 0 8px;
+  background: linear-gradient(90deg, #d5dee6 0%, #d5dee6 100%);
+  border-radius: 99px;
+}
+
+.range-fill {
+  height: 100%;
+  background: #2f8f5b;
+  border-radius: 99px;
+}
+
+.range-mark {
+  position: absolute;
+  top: -16px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.range-mark.max {
+  color: #b42318;
+}
+
+.range-now {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 20px;
+  margin-left: -2px;
+  background: var(--navy);
+  border-radius: 99px;
+}
+
+.range-legend,
+.micro-stats {
+  display: grid;
+  gap: 8px;
+}
+
+.range-legend {
+  grid-template-columns: auto 1fr auto;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.micro-stats {
+  background: var(--pale);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.micro-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.micro-stats span {
+  color: var(--muted);
+}
+
+.micro-stats strong {
+  color: var(--navy);
+}
+
+.toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.toggle-row input {
+  width: 44px;
+  height: 24px;
+}
+
+.source-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.source-amt {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-amt span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.highlight-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --navy: #d7e6f2;
+    --steel: #8fb4d4;
+    --light: #8aa4bb;
+    --pale: #0d1824;
+    --white: #152333;
+    --text: #e8eef4;
+    --muted: #9aabbc;
+    --line: rgba(232, 241, 247, 0.12);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  }
+
+  html,
+  body,
+  .app-frame {
+    background: #0b1520;
+  }
+
+  .app-header {
+    background: #071624;
+    color: #ffffff;
+  }
+
+  .brand-tag,
+  .header-chip {
+    color: #d7e6f2;
+  }
+
+  .header-chip,
+  .icon-btn {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+  }
+
+  .primary-btn,
+  .part-chip.active,
+  .part-chip.on,
+  .check.on {
+    background: #1c4a73;
+    color: #ffffff;
+    border-color: #1c4a73;
+  }
+
+  .date-nav .icon-btn {
+    background: #1c4a73 !important;
+    color: #ffffff;
+  }
+
+  .tabbar {
+    background: rgba(13, 24, 36, 0.94);
+  }
+
+  .tab.active {
+    color: #d7e6f2;
+  }
+
+  .macro-fill {
+    background: #8fb4d4;
+  }
+
+  .sheet,
+  .card,
+  .tile,
+  .part-chip {
+    background: var(--white);
+  }
+
+  .gauge-track,
+  .range-bar {
+    background: #243444;
+    stroke: #243444;
+  }
+
+  .micro-ring-bg {
+    stroke: #243444;
+  }
+
+  input,
+  select,
+  textarea {
+    background: #0f1b28;
+    color: var(--text);
+    border-color: var(--line);
+  }
+}

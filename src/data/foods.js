@@ -1,3 +1,5 @@
+import { microsForFoodId } from './foodMicros.js';
+
 function slug(name) {
   return name
     .toLowerCase()
@@ -17,6 +19,7 @@ function parseFoods(raw) {
       const count = (seen.get(id) || 0) + 1;
       seen.set(id, count);
       if (count > 1) id = `${id}-${count}`;
+      const micros = microsForFoodId(id);
       return {
         id,
         name,
@@ -25,6 +28,8 @@ function parseFoods(raw) {
         carbs: Number(carbs),
         protein: Number(protein),
         fat: Number(fat),
+        fiber: micros.fiber,
+        micros,
         custom: false,
         alcohol: tag === 'alcohol',
       };

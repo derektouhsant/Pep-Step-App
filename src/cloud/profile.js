@@ -10,7 +10,7 @@ export function isMissingOnboardingColumn(error) {
 export function profileWriteRow(userId, state, now) {
   const row = {
     user_id: userId,
-    goals: state?.goals || {},
+    goals: { ...(state?.goals || {}), microPrefs: state?.microPrefs || null },
     last_sets: state?.lastSets || {},
     updated_at: now,
   };

@@ -1,6 +1,7 @@
 import { esc, round1 } from '../utils.js';
 import { renderAlcoholWarning } from './alcoholWarning.js';
 import { renderDateNav } from './dateNav.js';
+import { renderMicroEntryCard, renderMicroReport } from './microReport.js';
 
 const MEALS = [
   { id: 'breakfast', name: 'Breakfast' },
@@ -110,6 +111,7 @@ function mealCard(meal, items) {
 }
 
 export function renderDiary(state, ui, day) {
+  if (ui.diaryPane === 'micros') return renderMicroReport(state, ui, day);
   const totals = dayTotals(day);
   const cups = Math.max(1, Number(state.goals.waterCups) || 8);
   const water = Number(day.water) || 0;
@@ -141,6 +143,8 @@ export function renderDiary(state, ui, day) {
       </div>
       <div class="water-grid">${cupBtns}</div>
     </section>
+
+    ${renderMicroEntryCard()}
 
     ${MEALS.map((meal) => mealCard(meal, day.meals[meal.id] || [])).join('')}
     </div>
