@@ -12,7 +12,7 @@ function parseFoods(raw) {
     .split('\n')
     .filter((line) => line && !line.startsWith('#'))
     .map((line) => {
-      const [name, serving, calories, carbs, protein, fat] = line.split('|');
+      const [name, serving, calories, carbs, protein, fat, tag] = line.split('|');
       let id = slug(name);
       const count = (seen.get(id) || 0) + 1;
       seen.set(id, count);
@@ -26,6 +26,7 @@ function parseFoods(raw) {
         protein: Number(protein),
         fat: Number(fat),
         custom: false,
+        alcohol: tag === 'alcohol',
       };
     });
 }
@@ -155,6 +156,43 @@ Whole milk|1 cup|149|12|8|8
 Cream cheese|2 tbsp|99|2|2|10
 Feta cheese|1 oz|75|1.2|4|6
 Olive oil vinaigrette|2 tbsp|120|2|0|13
+# liquor and spirits — USDA 80-proof shots are 97 kcal with 0 g protein, carbs, and fat
+Liquor, distilled spirits|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Vodka|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Tequila|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Whiskey|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Bourbon|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Scotch|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Rye whiskey|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Rum|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+White rum|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Dark rum|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Spiced rum|1.5 fl oz (1 shot)|86|0.5|0|0|alcohol
+Gin|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Brandy|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Cognac|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Mezcal|1.5 fl oz (1 shot)|97|0|0|0|alcohol
+Sake|3 fl oz|117|4.4|0.4|0|alcohol
+Soju|1.5 fl oz (1 shot)|64|0|0|0|alcohol
+Fireball, cinnamon whiskey|1.5 fl oz (1 shot)|125|11|0|0|alcohol
+Baileys, Irish cream|1.5 fl oz (1 shot)|154|9.8|1.3|7.4|alcohol
+Kahlua, coffee liqueur|1.5 fl oz (1 shot)|175|24.3|0.1|0.2|alcohol
+Triple sec|1.5 fl oz (1 shot)|126|14.9|0|0.1|alcohol
+Amaretto|1.5 fl oz (1 shot)|126|14.9|0|0.1|alcohol
+Jagermeister|1.5 fl oz (1 shot)|126|14.9|0|0.1|alcohol
+Peach schnapps|1.5 fl oz (1 shot)|126|14.9|0|0.1|alcohol
+Aperol|1.5 fl oz (1 shot)|74|11.6|0|0|alcohol
+Campari|1.5 fl oz (1 shot)|108|11.5|0|0|alcohol
+Vodka soda|1 drink (225g)|133|0|0|0|alcohol
+Rum and Coke|1 drink (225g)|200|17.6|0|0.4|alcohol
+Gin and tonic|1 drink (225g)|189|14.8|0|0|alcohol
+Margarita|1 drink (225g)|274|36.2|0.2|0.2|alcohol
+Old fashioned|1 drink (180g)|295|11|0.3|0.1|alcohol
+Whiskey sour|1 drink (225g)|277|36.2|0.2|0.2|alcohol
+Moscow mule|1 drink (225g)|205|19.3|0|0|alcohol
+Paloma|1 drink|144|13|0|0|alcohol
+Espresso martini|1 drink|216|16.3|0|0.1|alcohol
+Long Island iced tea|1 drink (225g)|241|19.5|0|0.3|alcohol
 `;
 
 export const FOODS = parseFoods(RAW);

@@ -14,6 +14,8 @@ import {
 } from '../src/data/foodSearch.js';
 import { renderMore } from '../src/views/more.js';
 import { renderFoodSheet } from '../src/views/customForm.js';
+import { renderDiary } from '../src/views/diary.js';
+import { ALCOHOL_WARNING, isAlcoholFood } from '../src/data/alcohol.js';
 import {
   buildServings,
   genericDedupeKey,
@@ -184,5 +186,72 @@ const catalog = readFileSync(path.join(root, 'src/cloud/foodCatalog.js'), 'utf8'
 assert(!/service_role/i.test(app + catalog), 'the app does not use the service role key');
 assert(catalog.includes("rpc('search_foods'"), 'search goes through the read-only function');
 assert(FOODS.length >= 80, 'the bundled common-food list is still in the app');
+
+const vodkaHits = rankLocalFoods(FOODS, 'vodka');
+assert(vodkaHits[0]?.name === 'Vodka', 'vodka ranks the straight spirit ahead of mixed drinks');
+assert(vodkaHits.some((food) => food.name === 'Vodka soda'), 'vodka also finds the mixed drink');
+assert(vodkaHits[0].calories === 97 && vodkaHits[0].carbs === 0 && vodkaHits[0].protein === 0 && vodkaHits[0].fat === 0, 'a vodka shot keeps alcohol calories with zero macros');
+assert(rankLocalFoods(FOODS, 'liquor').some((food) => food.name === 'Liquor, distilled spirits'), 'liquor is searchable');
+assert(rankLocalFoods(FOODS, 'spirits').some((food) => food.name === 'Liquor, distilled spirits'), 'distilled spirits are searchable');
+assert(rankLocalFoods(FOODS, 'kahlua')[0]?.name === 'Kahlua, coffee liqueur', 'a brand name finds the coffee liqueur');
+assert(rankLocalFoods(FOODS, 'margarita')[0]?.name === 'Margarita', 'a cocktail name finds the margarita');
+assert(rankLocalFoods(FOODS, 'coffee')[0]?.name === 'Black coffee', 'plain coffee still ranks ahead of coffee liqueur');
+assert(per100Complete({ calories: 231, protein: 0, carbs: 0, fat: 0 }), '80-proof spirits stay valid when calories come from alcohol');
+assert(isAlcoholFood(FOODS.find((food) => food.name === 'Vodka')), 'vodka is an alcohol item');
+assert(!isAlcoholFood(FOODS.find((food) => food.name === 'Banana')), 'banana is not an alcohol item');
+assert(!isAlcoholFood({ name: 'Vodka', custom: true }), 'a custom food named vodka is not auto-tagged');
+
+const vodkaSearch = renderFoodSheet({
+  mealLabel: 'Snacks',
+  sheet: { query: 'vodka', prepared: true, servings: 1 },
+  foods: rankLocalFoods(FOODS, 'vodka'),
+});
+assert(vodkaSearch.includes('alcohol-tag'), 'liquor search rows show an alcohol tag');
+assert(!vodkaSearch.includes('data-alcohol-warning'), 'the search list does not show the full warning until a liquor item is chosen');
+
+const vodkaSheet = renderFoodSheet({
+  mealLabel: 'Snacks',
+  sheet: { food: FOODS.find((food) => food.name === 'Vodka'), servings: 1 },
+  foods: [],
+});
+assert(vodkaSheet.includes('data-alcohol-warning'), 'choosing vodka shows the warning label');
+assert(vodkaSheet.includes(ALCOHOL_WARNING), 'the vodka sheet uses the muscle warning copy');
+
+const bananaSheet = renderFoodSheet({
+  mealLabel: 'Lunch',
+  sheet: { food: FOODS.find((food) => food.name === 'Banana'), servings: 1 },
+  foods: [],
+});
+assert(!bananaSheet.includes('data-alcohol-warning'), 'choosing banana does not show the liquor warning');
+assert(!bananaSheet.includes('alcohol-tag'), 'banana is not tagged as alcohol');
+
+const vodkaDiary = renderDiary(
+  { goals: { calories: 2200, carbs: 220, protein: 170, fat: 70, waterCups: 8 } },
+  { date: '2026-12-21' },
+  {
+    water: 0,
+    meals: {
+      breakfast: [],
+      lunch: [],
+      dinner: [],
+      snacks: [{ id: 'v1', name: 'Vodka', serving: '1.5 fl oz (1 shot)', calories: 97, carbs: 0, protein: 0, fat: 0, servings: 1, alcohol: true }],
+    },
+  }
+);
+assert(vodkaDiary.includes('data-alcohol-warning'), 'a logged vodka entry keeps the warning visible');
+const bananaDiary = renderDiary(
+  { goals: { calories: 2200, carbs: 220, protein: 170, fat: 70, waterCups: 8 } },
+  { date: '2026-12-21' },
+  {
+    water: 0,
+    meals: {
+      breakfast: [],
+      lunch: [{ id: 'b1', name: 'Banana', serving: '1 medium', calories: 105, carbs: 27, protein: 1.3, fat: 0.4, servings: 1 }],
+      dinner: [],
+      snacks: [],
+    },
+  }
+);
+assert(!bananaDiary.includes('data-alcohol-warning'), 'a logged banana does not show the liquor warning');
 
 console.log(`OK: food search, ${FOODS.length} common foods, catalog migration`);

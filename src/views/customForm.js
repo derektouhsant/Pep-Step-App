@@ -1,5 +1,6 @@
 import { BODY_PARTS, bodyPartName } from '../data/exercises.js';
 import { FOOD_DATA_CREDIT, foodSourceLabel, portionsOf } from '../data/foodSearch.js';
+import { renderAlcoholTag, renderAlcoholWarning } from './alcoholWarning.js';
 import {
   addCustomLabel,
   cleanName,
@@ -44,7 +45,7 @@ function foodRow(food) {
   return `
     <div class="list-row">
       <button type="button" class="list-hit" data-act="pick-food" data-id="${esc(food.id)}">
-        <div class="food-name">${esc(food.name)}${mine}</div>
+        <div class="food-name">${esc(food.name)}${mine}${renderAlcoholTag(food)}</div>
         <div class="food-meta">${esc(meta)}</div>
       </button>
       ${side}
@@ -82,9 +83,10 @@ export function renderFoodSheet({ mealLabel, sheet, foods }) {
             <h3 style="margin:0;color:var(--navy)">Add to ${esc(mealLabel)}</h3>
             <button type="button" class="text-btn" data-act="close-sheet">Close</button>
           </div>
-          <p class="food-name" style="margin:12px 0 4px">${esc(selected.name)}${selected.custom ? renderMineTag() : ''}</p>
+          <p class="food-name" style="margin:12px 0 4px">${esc(selected.name)}${selected.custom ? renderMineTag() : ''}${renderAlcoholTag(selected)}</p>
           ${selected.brand ? `<p class="food-meta">${esc(selected.brand)}</p>` : ''}
           ${foodSourceLabel(selected) ? `<p class="food-meta">${esc(foodSourceLabel(selected))}</p>` : ''}
+          ${renderAlcoholWarning(selected)}
           ${portionPicker(selected)}
           <p class="muted">${esc(detailLine(selected, shownServings))}</p>
           <div class="field">

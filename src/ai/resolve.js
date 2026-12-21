@@ -1,8 +1,9 @@
+import { isAlcoholFood } from '../data/alcohol.js';
 import { foodWithPortion, loggedFoodName, portionsOf } from '../data/foodSearch.js';
 import { addDays } from '../utils.js';
 import { calorieConflict, mealForHour } from './intent.js';
 
-const IGNORE = new Set(['cooked', 'raw', 'boiled', 'baked', 'roasted', 'grilled', 'fried']);
+const IGNORE = new Set(['cooked', 'raw', 'boiled', 'baked', 'roasted', 'grilled', 'fried', 'shot', 'shots', 'jigger', 'of']);
 const EXTRA_PENALTY = new Set([
   'incline',
   'decline',
@@ -139,6 +140,7 @@ function perServing(food) {
     sugar: food.sugar == null || food.sugar === '' ? null : Number(food.sugar),
     source: food.custom ? 'custom' : food.source || 'bundled',
     catalogId: food.id,
+    alcohol: isAlcoholFood(food),
   };
 }
 
@@ -264,6 +266,7 @@ export function diaryItemFromFood(food, servings, id) {
   if (food.fiber != null && food.fiber !== '') item.fiber = Number(food.fiber) || 0;
   if (food.sugar != null && food.sugar !== '') item.sugar = Number(food.sugar) || 0;
   if (food.source === 'model-estimate') item.estimated = true;
+  if (isAlcoholFood(food)) item.alcohol = true;
   return item;
 }
 
