@@ -264,6 +264,7 @@ export function diaryItemFromFood(food, servings, id) {
     servings: count,
   };
   if (food.fiber != null && food.fiber !== '') item.fiber = Number(food.fiber) || 0;
+  else if (food.micros && food.micros.fiber != null) item.fiber = Number(food.micros.fiber) || 0;
   if (food.sugar != null && food.sugar !== '') item.sugar = Number(food.sugar) || 0;
   if (food.source === 'model-estimate') item.estimated = true;
   if (isAlcoholFood(food)) item.alcohol = true;

@@ -7,6 +7,7 @@ import {
 } from '../customItems.js';
 import { normalizeOnboarding } from '../onboarding.js';
 import { defaultState } from '../storage.js';
+import { normalizeMicroPrefs } from '../micros.js';
 import { explicitWorkoutDay, isMissingWorkoutDayColumn, workoutDay } from '../workoutDay.js';
 import { DELETE_ACCOUNT_NOT_INSTALLED, isDeleteAccountMissing } from './deleteAccountError.js';
 import { friendlyAuthError, validEmail } from './passwordRules.js';
@@ -239,7 +240,10 @@ export async function cloudStateFromTables(supabase, userId) {
     .sort((a, b) => toMillis(b.started_at) - toMillis(a.started_at))[0];
 
   const cloud = defaultState();
-  cloud.goals = { ...cloud.goals, ...(profile?.goals || {}) };
+  const rawGoals = { ...(profile?.goals || {}) };
+  cloud.microPrefs = normalizeMicroPrefs(rawGoals.microPrefs);
+  delete rawGoals.microPrefs;
+  cloud.goals = { ...cloud.goals, ...rawGoals };
   cloud.lastSets = profile?.last_sets || {};
   cloud.onboarding = normalizeOnboarding(profile?.onboarding);
   cloud.diary = diary;

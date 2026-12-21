@@ -22,7 +22,8 @@
     "check-ai": "node scripts/check-ai-log.js",
     "check-onboarding": "node scripts/check-onboarding.js",
     "check-workout-day": "node scripts/check-workout-day.js",
-    "check-lockscreen": "node scripts/check-lockscreen.js"
+    "check-lockscreen": "node scripts/check-lockscreen.js",
+    "check-micros": "node scripts/check-micros.js"
   },
   "devDependencies": {
     "@capacitor/android": "^8.5.2",

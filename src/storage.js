@@ -1,4 +1,5 @@
 import { normalizeCustomExerciseList, normalizeCustomFoodList } from './customItems.js';
+import { defaultMicroPrefs, normalizeMicroPrefs } from './micros.js';
 
 const KEY = 'pepstep:v1';
 
@@ -23,6 +24,7 @@ export function defaultState() {
     plans: [],
     lastSets: {},
     onboarding: null,
+    microPrefs: defaultMicroPrefs(),
     meta: { userId: null, savedAt: 0 },
   };
 }
@@ -55,6 +57,7 @@ export function loadState() {
       plans: parsed.plans || [],
       lastSets: parsed.lastSets || {},
       onboarding: parsed.onboarding && typeof parsed.onboarding === 'object' ? parsed.onboarding : null,
+      microPrefs: normalizeMicroPrefs(parsed.microPrefs),
       meta: { userId: null, savedAt: 0, ...(parsed.meta || {}) },
     };
   } catch {
